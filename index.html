@@ -55,17 +55,14 @@
     }
     .auth-right { padding: 26px; background: var(--card); max-height: 92vh; overflow-y: auto; }
     .auth-tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 2px solid var(--border); padding-bottom: 8px; }
-    .quick-demo-box {
-      margin-top: 14px; background: var(--cream); border: 1.5px dashed var(--leaf);
-      border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    .pin-wrap { position: relative; display: flex; align-items: center; }
+    .pin-wrap .input { padding-right: 44px; }
+    .pin-toggle-btn {
+      position: absolute; right: 6px; border: none; background: transparent;
+      color: var(--muted); cursor: pointer; padding: 6px 8px; border-radius: 8px;
+      font-size: 15px; line-height: 1;
     }
-    .quick-demo-btn {
-      width: 100%; text-align: left; background: var(--card); border: 1px solid var(--border);
-      border-radius: 10px; padding: 8px 12px; cursor: pointer;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px;
-      transition: all 0.15s ease;
-    }
-    .quick-demo-btn:hover { border-color: var(--forest); background: #FAFDF6; transform: translateY(-1px); }
+    .pin-toggle-btn:hover { background: var(--cream); color: var(--forest); }
 
     /* APP SHELL */
     .app-shell { display: flex; min-height: 100vh; width: 100%; }
@@ -902,25 +899,22 @@
               <button class="pill-btn ${authTab === 'register' ? 'active' : ''}" onclick="authTab='register';renderAuthScreen();">📝 Đăng ký Thành viên</button>
             </div>
             ${authTab === 'login' ? `
-              <form onsubmit="handleLogin(event)" class="stack" style="gap:11px;">
-                <div class="form-group"><label class="form-label">Số điện thoại</label><input class="input" name="phone" required placeholder="VD: 0901000001" /></div>
-                <div class="form-group"><label class="form-label">Mã PIN (6 số)</label><input class="input" type="password" name="pin" required placeholder="123456" /></div>
-                <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">🚀 Đăng nhập Hệ thống</button>
+              <form onsubmit="handleLogin(event)" class="stack" style="gap:12px;">
+                <div class="form-group">
+                  <label class="form-label">Số điện thoại đăng nhập</label>
+                  <input class="input" name="phone" type="tel" required autocomplete="username" placeholder="Nhập số điện thoại thành viên..." />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Mã PIN (6 số)</label>
+                  <div class="pin-wrap">
+                    <input class="input" id="login-pin-input" type="password" name="pin" required autocomplete="current-password" placeholder="Nhập mã PIN 6 số..." />
+                    <button type="button" class="pin-toggle-btn" id="login-pin-eye" title="Ẩn/Hiện mã PIN" onclick="togglePinVisibility()">👁️</button>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;margin-top:4px;">🚀 Đăng nhập Hệ thống</button>
               </form>
-              <div class="quick-demo-box">
-                <div style="font-size:12px;font-weight:800;color:var(--forest);">⚡ Đăng nhập 1 chạm (Kiểm thử 3 vai trò):</div>
-                <button class="quick-demo-btn" onclick="quickLogin('0901000001','123456')">
-                  <div><strong>👑 Admin — Nguyễn Minh Quân</strong><div style="font-size:11px;color:var(--muted);">0901000001 • PIN: 123456</div></div>
-                  <span class="badge badge-purple">Vào ngay →</span>
-                </button>
-                <button class="quick-demo-btn" onclick="quickLogin('0901000002','123456')">
-                  <div><strong>🛡️ Ban Tổ Chức — Trần Thu Hà</strong><div style="font-size:11px;color:var(--muted);">0901000002 • PIN: 123456</div></div>
-                  <span class="badge badge-blue">Vào ngay →</span>
-                </button>
-                <button class="quick-demo-btn" onclick="quickLogin('0901000003','123456')">
-                  <div><strong>🎾 Thành viên — Lê Hoàng Nam</strong><div style="font-size:11px;color:var(--muted);">0901000003 • PIN: 123456</div></div>
-                  <span class="badge badge-forest">Vào ngay →</span>
-                </button>
+              <div style="margin-top:16px;background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:12px;color:var(--muted);">
+                🔒 <strong>Bảo mật tài khoản:</strong> Sử dụng Số điện thoại và Mã PIN cá nhân đã đăng ký với Ban Tổ Chức. Nếu quên mã PIN, vui lòng liên hệ Admin CLB để cấp lại.
               </div>
             ` : `
               <form onsubmit="handleRegister(event)" class="stack" style="gap:10px;">
@@ -968,9 +962,13 @@
       showToast('Đăng ký thành công! Vui lòng chờ Admin/BTC kích hoạt.');
     }
 
-    function quickLogin(phone, pin) {
-      const u = state.members.find(m => m.phone === phone && m.pin === pin) || state.members.find(m => m.role === (phone.endsWith('1') ? 'admin' : phone.endsWith('2') ? 'btc' : 'member'));
-      if (u) completeLogin(u); else showToast('Không tìm thấy tài khoản!', true);
+    function togglePinVisibility() {
+      const inp = document.getElementById('login-pin-input');
+      const btn = document.getElementById('login-pin-eye');
+      if (!inp || !btn) return;
+      const isPwd = inp.type === 'password';
+      inp.type = isPwd ? 'text' : 'password';
+      btn.textContent = isPwd ? '🙈' : '👁️';
     }
 
     function handleLogin(e) {
