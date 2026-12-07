@@ -5,7 +5,7 @@
  window.gdcInstall41=async()=>{
   if(matchMedia('(display-mode: standalone)').matches||navigator.standalone){alert('GDC đang chạy ở chế độ ứng dụng.');return;}
   if(promptEvent){const e=promptEvent;promptEvent=null;try{await e.prompt();await e.userChoice;return;}catch{}}
-  alert('Android: Chrome → ⋮ → Cài đặt ứng dụng / Thêm vào màn hình chính. iPhone: Safari → Chia sẻ → Thêm vào màn hình chính. Chỉ cài từ đường dẫn chính thức sau nghiệm thu V4.1.');
+  alert('Android: Chrome → ⋮ → Cài đặt ứng dụng / Thêm vào màn hình chính. iPhone: Safari → Chia sẻ → Thêm vào màn hình chính. Bản thử nghiệm V4.1: mở biểu tượng GDC để kiểm tra; chưa công bố cho toàn CLB.');
  };
- if('serviceWorker' in navigator && window.isSecureContext){navigator.serviceWorker.register('./sw-v41.js',{scope:'./'}).catch(()=>{});}
+ if('serviceWorker' in navigator && window.isSecureContext){navigator.serviceWorker.register('./sw-v41.js',{scope:'./',updateViaCache:'none'}).catch(()=>{});}
 })();

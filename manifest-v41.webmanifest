@@ -4,7 +4,7 @@
   "short_name": "GDC",
   "description": "Thi đấu đơn, đôi và quản lý CLB Green Dinkers",
   "lang": "vi",
-  "start_url": "./",
+  "start_url": "./cloud-v41-preview.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#F5F0DC",
