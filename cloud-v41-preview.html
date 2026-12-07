@@ -859,7 +859,7 @@
               </div>
             ` : `
               <form onsubmit="handleRegister(event)" class="stack" style="gap:10px;">
-                <div class="card-sub">Ảnh đại diện và điểm thi đấu sẽ được hoàn thiện ở giai đoạn sau.</div>
+                <div class="card-sub">Khai báo điểm trình HPF ban đầu. Admin xem xét và xác nhận trước khi kích hoạt.</div>
                 <div class="grid-2">
                   <div class="form-group"><label class="form-label">Họ và tên *</label><input class="input" name="name" required placeholder="Nguyễn Văn A" /></div>
                   <div class="form-group"><label class="form-label">Biệt danh *</label><input class="input" name="nick" required placeholder="A Dink" /></div>
@@ -870,7 +870,7 @@
                   <div class="form-group"><label class="form-label">Tay thuận</label><select class="select" name="hand"><option>Tay phải</option><option>Tay trái</option></select></div>
                   <div class="form-group"><label class="form-label">Vợt thi đấu</label><input class="input" name="paddle" value="Joola Perseus 16mm" /></div>
                 </div>
-                <div class="form-group"><label class="form-label">Nhập lại mật khẩu *</label><input class="input" name="passwordConfirm" type="password" minlength="12" required autocomplete="new-password" /></div>
+                <div class="form-group"><label class="form-label">Điểm trình HPF tự khai *</label><input class="input" type="number" name="declaredHpf" min="1.5" max="8" step="0.01" required placeholder="Ví dụ: 2.50" /><div class="card-sub">Từ 1.50–8.00; chưa phải điểm chính thức.</div></div><div class="form-group"><label class="form-label">Nhập lại mật khẩu *</label><input class="input" name="passwordConfirm" type="password" minlength="12" required autocomplete="new-password" /></div>
                 <div id="reg-rating-preview" style="background:var(--cream);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:12px;color:var(--forest);font-weight:700;"></div>
                 <button type="submit" class="btn btn-lime" style="width:100%;padding:11px;">✅ Gửi Đăng ký (Chờ Admin duyệt)</button>
               </form>
@@ -886,7 +886,7 @@
       const g = document.getElementById('reg-gender')?.value || 'Nam';
       const r = calcConvertedRatings(getInitialHpf(g, state.ratingCfg), state.ratingCfg);
       const el = document.getElementById('reg-rating-preview');
-      if (el) el.innerHTML = `🎯 Điểm khởi tạo (${g}): <strong>HPF ${r.hpf.toFixed(2)}</strong> → <strong>PVNA ${r.pvna.toFixed(2)}</strong> • <strong>DUPR ${r.dupr.toFixed(2)}</strong>`;
+      if (el) el.textContent = 'Mức HPF tham khảo cho người mới ('+g+'): '+r.hpf.toFixed(2)+'. Admin xác nhận điểm chính thức.';
     }
 
     function togglePinVisibility() {
@@ -2573,6 +2573,7 @@
       saveState();
     }
     function hideCloudApp() {
+      regPending=null;regGeneration++;
       p45Clear();o39Clear(); r37Clear(); a36Clear(); clearChallenge(); clearTourCloud(); clearSports();
       currentUserId=null;cloudProfile=null;cloudSessionId=null;cloudRows=[];cloudDirectory=[];state=emptyLocalState();memberView35='active';memberQuery35='';
       document.getElementById('app-root').style.display='none';clearPrivate40();v40LegacyOverview=false;
@@ -2595,7 +2596,9 @@
       cloudBusy=true; const epoch=cloudEpoch;
       try {
         const data=await fetchCloud(); if(epoch!==cloudEpoch)return false;
+        if(data.profile.status==='pending'){hideCloudApp();renderPendingRegistration(data.profile);return false;}
         if(data.profile.status!=='active') {const msg='Tài khoản: '+cloudStatusLabel(data.profile.status)+'. Chỉ Admin mới có thể kích hoạt.'; hideCloudApp();await cloud.auth.signOut({scope:'local'});renderAuthScreen();showToast(msg,true);return false;}
+        regPending=null;regGeneration++;
         const changed=cloudSessionId!==data.profile.id;
         const roleChanged=!changed&&cloudProfile?.role!==data.profile.role;
         if(roleChanged){p45Clear();o39Clear();r37Clear();a36Clear();clearChallenge();clearTourCloud();clearSports();clearPrivate40();document.querySelectorAll('.view-section').forEach(el=>el.innerHTML='');}
@@ -2634,11 +2637,12 @@
       e.preventDefault();const f=e.target,b=f.querySelector('button[type=submit]');if(b.disabled||auth38Busy)return;
       if(Date.now()<auth38RetryAt){auth38Message('Vui lòng không gửi lại ngay. Hãy thử sau khi hết giới hạn.',true);return;}
       const fd=new FormData(f),val=k=>String(fd.get(k)||'').trim(),pw=String(fd.get('password')||'');
+      if(!regHpfValid(val('declaredHpf'))){auth38Message('HPF phải từ 1.50 đến 8.00, tối đa hai chữ số thập phân.',true);return;}
       if(pw!==String(fd.get('passwordConfirm')||'')){auth38Message('Hai mật khẩu không khớp.',true);return;}
       if(!auth38PasswordOK(pw)){auth38Message('Mật khẩu cần ít nhất 12 ký tự và không quá 72 byte UTF-8.',true);return;}
       auth38Busy=true;b.disabled=true;
       try{if(!cloud)throw Error('Không tải được Supabase.');
-        const {data,error}=await cloud.auth.signUp({email:val('email'),password:pw,options:{emailRedirectTo:SITE_URL,data:{full_name:val('name'),nickname:val('nick'),phone:val('phone'),gender:val('gender'),birth_year:val('birthYear'),hand:val('hand'),paddle:val('paddle')}}});
+        const {data,error}=await cloud.auth.signUp({email:val('email'),password:pw,options:{emailRedirectTo:SITE_URL,data:{full_name:val('name'),nickname:val('nick'),phone:val('phone'),gender:val('gender'),birth_year:val('birthYear'),hand:val('hand'),paddle:val('paddle'),declared_hpf:val('declaredHpf')}}});
         if(error)throw error;
         let message='Yêu cầu đã tiếp nhận. Nếu đây là tài khoản mới cần xác nhận, hãy kiểm tra email; nếu đã có tài khoản, hãy đăng nhập. Admin kiểm tra hồ sơ riêng.';
         if(data.session){try{const p=await cloud.from('gdc_members').select('status').eq('id',data.user.id).single();if(p.error||!p.data)message='Yêu cầu đã tiếp nhận nhưng chưa kiểm tra được hồ sơ. Liên hệ Admin, không đăng ký lại.';else message=p.data.status==='pending'?'Hồ sơ đã lưu trực tuyến. Chờ Admin duyệt.':'Tài khoản đã được tiếp nhận. Hãy đăng nhập hoặc liên hệ Admin.';}finally{const result=await cloud.auth.signOut({scope:'local'});if(result.error)throw result.error;}}
@@ -2688,7 +2692,7 @@
       const visible=base.filter(r=>!isAdmin()||!q||[r.full_name,r.nickname,r.email,r.phone].some(v=>String(v||'').toLocaleLowerCase('vi').includes(q)));
       const uuid=v32id;
       return `<div class="card" style="border:2px solid var(--leaf)"><div class="card-header"><div><div class="card-title">☁️ Thành viên trực tuyến — V3.5 Cloud</div><div class="card-sub">${cloudWarning?'⚠️ '+esc(cloudWarning):'Đã tải từ Supabase '+(cloudCheckedAt?.toLocaleTimeString('vi-VN')||'')}</div></div><button class="btn btn-primary btn-sm" onclick="refreshCloud()">↻ Làm mới trực tuyến</button></div>
-      ${isAdmin()?`<div style="font-weight:800;margin:8px 0">Hồ sơ chờ phê duyệt (${pending.length})</div>${pending.length?'':'<p class="card-sub">Không có hồ sơ chờ duyệt.</p>'}${pending.filter(r=>uuid(r.id)).map(r=>`<div class="card" style="margin:8px 0"><strong>${esc(r.full_name||'Chưa có tên')}</strong><div class="card-sub">${esc(r.email)} • ${esc(r.phone)} • ${esc(r.gender)} • ${esc(r.birth_year||'')}</div><div class="row" style="margin-top:8px"><button class="btn btn-lime btn-sm" onclick="cloudApprove('${r.id}',true)">✓ Duyệt</button><button class="btn btn-danger btn-sm" onclick="cloudApprove('${r.id}',false)">Từ chối</button></div></div>`).join('')}`:''}
+      ${isAdmin()?`<div style="font-weight:800;margin:8px 0">Hồ sơ chờ phê duyệt (${pending.length})</div>${pending.length?'':'<p class="card-sub">Không có hồ sơ chờ duyệt.</p>'}${pending.filter(r=>uuid(r.id)).map(r=>`<div class="card" style="margin:8px 0"><strong>${esc(r.full_name||'Chưa có tên')}</strong><div class="card-sub">${esc(r.email)} • ${esc(r.phone)} • ${esc(r.gender)} • ${esc(r.birth_year||'')}</div><div class="row" style="margin-top:8px"><span class="card-sub">HPF tự khai: ${r.declared_hpf==null?"Chưa khai":Number(r.declared_hpf).toFixed(2)} · ${r.registration_edit_requested?"Đang yêu cầu chỉnh sửa":"Chờ xem xét"}</span><button class="btn btn-primary btn-sm" onclick="regAdminDetail('${r.id}')">Xem chi tiết &amp; xử lý</button></div></div>`).join('')}`:''}
       ${isAdmin()?`<div class="row" style="margin:12px 0"><button class="pill-btn ${memberView35==='active'?'active':''}" onclick="setMemberView35('active')">Hoạt động (${active.length})</button><button class="pill-btn ${memberView35==='inactive'?'active':''}" onclick="setMemberView35('inactive')">Đã ẩn / ngừng hoạt động (${inactive.length})</button><button class="pill-btn ${memberView35==='all'?'active':''}" onclick="setMemberView35('all')">Tất cả (${cloudRows.length})</button></div><input id="member-search-v35" class="input" placeholder="Tìm tên, biệt danh, email, SĐT" aria-label="Tìm thành viên trực tuyến" value="${esc(memberQuery35)}" oninput="searchMember35(this.value)"><p class="card-sub" style="margin-top:8px">Mặc định chỉ hiển thị thành viên hoạt động. Hồ sơ chờ duyệt luôn ở phía trên. Ngừng hoạt động không xóa tài khoản, lịch sử hoặc điểm HPF; lịch đã lập không tự hủy.</p>`:''}
       <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Thành viên</th><th>Vai trò</th><th>Trạng thái</th>${isAdmin()?'<th>Liên hệ / Quản lý</th>':''}</tr></thead><tbody>${visible.filter(r=>uuid(r.id)).map(r=>`<tr><td>${esc(r.full_name||'Chưa có tên')}<div class="card-sub">${esc(r.nickname||'')}</div></td><td>${esc(cloudRoleLabel(r.role))}</td><td>${esc(cloudStatusLabel(r.status||'active'))}</td>${isAdmin()?`<td>${esc(r.email)}<br>${esc(r.phone)}${r.role!=='admin'&&r.id!==currentUserId&&['active','suspended'].includes(r.status)?`<div class="row"><select id="role-${r.id}" class="select" aria-label="Vai trò" style="width:auto">${['member','organizer','captain','referee'].map(x=>`<option value="${x}" ${r.role===x?'selected':''}>${cloudRoleLabel(x)}</option>`).join('')}</select><select id="status-${r.id}" class="select" aria-label="Trạng thái" style="width:auto"><option value="active" ${r.status==='active'?'selected':''}>Hoạt động</option><option value="suspended" ${r.status==='suspended'?'selected':''}>Ngừng hoạt động</option></select><button class="btn btn-outline btn-sm" onclick="cloudManage('${r.id}')">Lưu</button>${r.status==='active'?`<button class="btn btn-danger btn-sm" onclick="cloudManage('${r.id}','suspended')">Ngừng hoạt động &amp; ẩn</button>`:`<button class="btn btn-lime btn-sm" onclick="cloudManage('${r.id}','active')">Khôi phục</button>`}</div>`:''}</td>`:''}</tr>`).join('')||`<tr><td colspan="${isAdmin()?4:3}" class="card-sub">Không có thành viên trong mục này.</td></tr>`}</tbody></table></div></div>`;
     }
@@ -2957,12 +2961,58 @@
     function p45CSV(){const d=p45.data;if(!p45Active()||p45.busy||!d)return;const rows=[['GDC V4.5 - Bao cao ca nhan',d.from,d.to],['Ky truoc',d.previous_from,d.previous_to],['HPF hien tai',d.current_hpf??''],['Loai','Ky','So luot/tran','Thang','Thua','Ty le thang (%)','Diem ghi','Diem thua','Hieu so TB'],...Object.entries(p45Modules).flatMap(([k,n])=>['current','previous'].map(p=>{const x=p45Metrics(d,k,p);return [n,p,Number(x.played),Number(x.wins),Number(x.losses),p45Rate(x)==null?'':Number(p45Rate(x).toFixed(2)),Number(x.points_for),Number(x.points_against),x.margin==null?'':Number(x.margin)];})),['Ky thuat tu danh gia','Ky','Mau','Diem TB','Phut'],...d.skills.map(x=>[a36Skills[x.skill][0],x.period,Number(x.samples),Number(x.average),Number(x.minutes)]),['Ngay duyet','HPF cuoi ngay','Bien dong','So ban ghi'],...d.hpf_trend.map(x=>[x.day,Number(x.hpf),Number(x.delta),Number(x.entries)])];const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(x=>x.map(r37CsvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`GDC-V45-${d.from}-${d.to}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
     function renderPerformance45(){const el=document.getElementById('view-performance45');if(!el)return;if(!p45Active()){el.innerHTML='';return;}const d=p45.data;const card=(a,b)=>`<div class="card" style="padding:12px"><div class="card-sub">${esc(a)}</div><strong style="font-size:24px">${esc(b)}</strong></div>`;const title=`<div class="hero"><h1>📈 Hồ sơ năng lực <span>V4.5 Cloud</span></h1><p>Phân tích cá nhân · Kết quả đã duyệt · Kỹ thuật tự đánh giá · Không thay đổi HPF.</p></div><div class="card"><div class="row" style="flex-wrap:wrap">${[7,30,90].map(n=>`<button class="btn btn-sm ${p45.days===n?'btn-primary':'btn-outline'}" onclick="p45Refresh(${n})">${n} ngày</button>`).join('')}<button class="btn btn-outline btn-sm" onclick="p45Refresh()">↻ Làm mới</button></div><p class="card-sub">So sánh với kỳ liền trước có cùng số ngày, theo giờ Việt Nam.</p>${p45.busy?'<p role="status">Đang tải dữ liệu...</p>':p45.error?`<p role="alert">${esc(p45.error)}</p>`:''}</div>`;if(!d){el.innerHTML=`<div class="stack">${title}</div>`;return;}const daily=p45Metrics(d,'daily','current'),prev=p45Metrics(d,'daily','previous'),r=p45Rate(daily),pr=p45Rate(prev),delta=d.hpf_trend.reduce((s,x)=>s+Number(x.delta),0);const comp=r==null||pr==null?'—':`${r-pr>=0?'+':''}${p45Fmt(r-pr)} đ.%`;const skillRows=Object.keys(a36Skills).map(k=>{const a=p45Skill(d,k,'current'),b=p45Skill(d,k,'previous');return `<div style="padding:10px 0;border-bottom:1px solid #9995"><strong>${esc(a36Skills[k][0])}</strong><div class="card-sub">Kỳ này: ${a?p45Fmt(a.average,2)+'/5 · '+Number(a.samples)+' bài':'Chưa có dữ liệu'} | Kỳ trước: ${b?p45Fmt(b.average,2)+'/5 · '+Number(b.samples)+' bài':'Chưa có dữ liệu'}</div>${a?`<progress style="width:100%" max="5" value="${Number(a.average)}"></progress>`:''}</div>`;}).join('');const weakest=Object.keys(a36Skills).map(k=>({k,v:p45Skill(d,k,'current')})).filter(x=>x.v&&Number(x.v.samples)>=3).sort((a,b)=>Number(a.v.average)-Number(b.v.average))[0];const moduleRows=Object.entries(p45Modules).map(([k,n])=>{const a=p45Metrics(d,k,'current'),b=p45Metrics(d,k,'previous');const rate=p45Rate(a),before=p45Rate(b);return `<div style="padding:12px 0;border-bottom:1px solid #9995"><strong>${esc(n)}</strong><p>${Number(a.played)} lượt/trận · ${Number(a.wins)} thắng / ${Number(a.losses)} thua · Tỷ lệ ${rate==null?'—':p45Fmt(rate)+'%'}</p><p class="card-sub">Kỳ trước: ${Number(b.played)} lượt/trận · ${before==null?'—':p45Fmt(before)+'%'} · Hiệu số TB kỳ này: ${p45Fmt(a.margin)} · Điểm ghi/thua: ${Number(a.points_for)}/${Number(a.points_against)}</p>${Number(a.played)<10||Number(b.played)<10?'<p class="card-sub">Mẫu nhỏ (dưới 10 ở ít nhất một kỳ); chưa nên kết luận xu hướng.</p>':''}</div>`;}).join('');const history=d.hpf_trend.map(x=>`<div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid #9995"><span>${esc(x.day)}</span><strong>${p45Fmt(x.hpf,2)}</strong><span>${Number(x.delta)>=0?'+':''}${p45Fmt(x.delta,2)}</span></div>`).join('');el.innerHTML=`<div class="stack">${title}<div class="card"><strong>${esc(d.from)} – ${esc(d.to)}</strong><p class="card-sub">Kỳ đối chiếu: ${esc(d.previous_from)} – ${esc(d.previous_to)}</p><button class="btn btn-outline btn-sm" onclick="p45CSV()">⬇ Xuất CSV cá nhân</button></div><div class="grid-2">${card('HPF hiện tại',p45Fmt(d.current_hpf,2))}${card('Biến động HPF (ngày duyệt)',d.hpf_trend.length?(delta>=0?'+':'')+p45Fmt(delta,2):'—')}${card('Tỷ lệ thắng trận ngày',r==null?'—':p45Fmt(r)+'%')}${card('So với kỳ trước (điểm %)',comp)}</div><div class="card"><div class="card-title">Thành tích thi đấu đã duyệt</div>${moduleRows}<p class="card-sub">Theo ngày lập lịch trận. Không gộp các thể thức thành điểm trình; Team Challenge tính lượt tham gia, không dùng trọng số đồng đội.</p></div><div class="card"><div class="card-title">6 trục kỹ thuật tự đánh giá (1–5)</div>${p45Radar(d)}<p class="card-sub">● Kỳ này (xanh) · ● Kỳ trước (cam). Không nối đa giác khi thiếu trục. Chỉ tính bài Academy đã hoàn thành; không có dữ liệu ≠ 0 điểm.</p>${skillRows}</div><div class="card"><div class="card-title">Smart Coach – ưu tiên tập luyện</div>${weakest?`<strong>${esc(a36Skills[weakest.k][0])}</strong><p>${esc(a36Skills[weakest.k][1])}</p><p class="card-sub">Dựa trên điểm tự đánh giá thấp nhất trong các kỹ thuật có ít nhất 3 bài hoàn thành kỳ này; không phải đánh giá của HLV.</p>`:'<p>Chưa đủ dữ liệu: ghi ít nhất 3 bài hoàn thành cho một kỹ thuật để nhận gợi ý theo điểm tự đánh giá.</p>'}<button class="btn btn-outline btn-sm" onclick="switchTab('academy36')">Mở Academy Cloud</button></div><div class="card"><div class="card-title">Lịch sử HPF theo ngày duyệt</div><p class="card-sub">HPF cuối ngày và tổng biến động theo ledger; không nội suy ngày không có bản ghi.</p>${history||'<p>Chưa có biến động được ghi nhận trong kỳ.</p>'}</div></div>`;}
 
+    // V4.1 registration review
+    let regPending=null,regBusy=false,regGeneration=0;
+function regHpfValid(v){return /^[0-9]{1,2}(\.[0-9]{1,2})?$/.test(String(v))&&Number(v)>=1.5&&Number(v)<=8;}
+function regField(label,name,value,extra=''){return '<label class="form-label">'+esc(label)+'<input class="input" name="'+name+'" value="'+esc(value??'')+'" '+extra+'></label>';}
+function regHpfLabel(v){return v==null?'Chưa khai':Number(v).toFixed(2);}
+function renderPendingRegistration(p){
+ regPending=p;regGeneration++;
+ document.getElementById('app-root').style.display='none';
+ const el=document.getElementById('auth-screen');el.style.display='flex';
+ const form=p.registration_edit_requested?'<form class="stack" onsubmit="regResubmit(event)">'+
+ regField('Họ và tên','full_name',p.full_name,'required maxlength="150"')+
+ regField('Biệt danh','nickname',p.nickname,'required maxlength="80"')+
+ regField('Số điện thoại','phone',p.phone,'required maxlength="30"')+
+ regField('Năm sinh','birth_year',p.birth_year,'required type="number" min="1940" max="'+new Date().getFullYear()+'"')+
+ '<label>Giới tính<select class="select" name="gender"><option value="Nam" '+(p.gender==='Nam'?'selected':'')+'>Nam</option><option value="Nữ" '+(p.gender==='Nữ'?'selected':'')+'>Nữ</option></select></label>'+
+ regField('Tay thuận','hand',p.hand,'maxlength="30"')+regField('Vợt','paddle',p.paddle,'maxlength="120"')+
+ regField('Điểm HPF tự khai','declared_hpf',p.declared_hpf,'required type="number" min="1.5" max="8" step="0.01"')+
+ '<button class="btn btn-primary" type="submit">Gửi lại hồ sơ</button></form>':'<p>Hồ sơ chưa được kích hoạt. Vui lòng kiểm tra phản hồi của Admin.</p>';
+ el.innerHTML='<div class="auth-box"><div class="auth-left">'+renderBrandLogo(100)+'<h2>GREEN DINKERS CLUB</h2><p>Hồ sơ đăng ký V4.1</p></div><div class="auth-right"><h2>'+(p.registration_edit_requested?'Cần chỉnh sửa hồ sơ':'Hồ sơ chờ Admin duyệt')+'</h2><p>'+esc(p.full_name)+' · '+esc(p.email)+'</p><p>HPF tự khai: '+esc(regHpfLabel(p.declared_hpf))+'</p>'+(p.registration_note?'<div class="card"><strong>Phản hồi của Admin</strong><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(p.registration_note)+'</p></div>':'')+form+'<div class="row"><button class="btn btn-outline" onclick="regReload()">Kiểm tra trạng thái</button><button class="btn btn-outline" onclick="logout()">Đăng xuất</button></div><p id="auth38-message" role="status"></p></div></div>';
+}
+async function regReload(){if(!regBusy)await refreshCloud(true,true);}
+async function regResubmit(e){
+ e.preventDefault();if(regBusy||!regPending)return;
+ const p=regPending,gen=regGeneration,data=Object.fromEntries(new FormData(e.target));
+ if(!regHpfValid(data.declared_hpf)){auth38Message('Điểm HPF không hợp lệ.',true);return;}
+ regBusy=true;const b=e.target.querySelector('button[type=submit]');b.disabled=true;
+ try{const {error}=await cloud.rpc('gdc_v41_resubmit_registration',{p_revision:p.registration_revision,p_data:data});if(error)throw error;if(gen===regGeneration){await refreshCloud(true,true);if(regPending?.id===p.id)auth38Message('Đã gửi lại hồ sơ.');}}
+ catch(err){if(gen===regGeneration)auth38Message(authError(err),true);}finally{regBusy=false;b.disabled=false;}
+}
+function regAdminDetail(id){
+ if(!isAdmin()||!v32id(id))return;
+ const p=cloudRows.find(x=>x.id===id&&x.status==='pending');if(!p)return;
+ const fields=[['Họ và tên',p.full_name],['Biệt danh',p.nickname],['Email',p.email],['Số điện thoại',p.phone],['Giới tính',p.gender],['Năm sinh',p.birth_year],['Tay thuận',p.hand],['Vợt',p.paddle],['HPF tự khai',regHpfLabel(p.declared_hpf)],['Ngày đăng ký',p.created_at?new Date(p.created_at).toLocaleString('vi-VN'):''],['Phiên bản',p.registration_revision],['Trạng thái',p.registration_edit_requested?'Đang yêu cầu chỉnh sửa':'Chờ duyệt'],['Phản hồi trước',p.registration_note]];
+ const html=fields.map(([k,v])=>'<div><strong>'+esc(k)+':</strong> <span style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(v??'—')+'</span></div>').join('');
+ openModal('Xem chi tiết hồ sơ đăng ký','<div class="stack">'+html+'<form class="stack" onsubmit="regAdminSubmit(event,\''+id+'\','+(Number(p.registration_revision)||0)+')"><label>HPF chính thức đề xuất<input class="input" name="hpf" type="number" min="1.5" max="8" step="0.01" value="'+esc(p.declared_hpf==null?'':Number(p.declared_hpf).toFixed(2))+'"></label><label>Ghi chú / nội dung cần chỉnh sửa<textarea class="input" name="note" maxlength="1000" rows="3"></textarea></label><label>Quyết định<select class="select" name="action">'+(p.registration_edit_requested?'':'<option value="approve">Phê duyệt và khởi tạo HPF</option>')+'<option value="request_edit">Yêu cầu chỉnh sửa</option><option value="reject">Từ chối hồ sơ</option></select></label><button class="btn btn-primary" type="submit">Xác nhận quyết định</button></form></div>');
+}
+async function regAdminSubmit(e,id,revision){
+ e.preventDefault();if(!isAdmin()||cloudBusy||!v32id(id))return;
+ const fd=new FormData(e.target),action=String(fd.get('action')),note=String(fd.get('note')||'').trim(),hpf=String(fd.get('hpf')||'');
+ if(action==='approve'&&!regHpfValid(hpf)){showToast('Nhập HPF hợp lệ trước khi duyệt.',true);return;}
+ if(action==='request_edit'&&!note){showToast('Ghi nội dung cần chỉnh sửa.',true);return;}
+ if(!confirm('Xác nhận quyết định đối với hồ sơ này?'))return;
+ const epoch=cloudEpoch;cloudBusy=true;const b=e.target.querySelector('button[type=submit]');b.disabled=true;
+ try{const {error}=await cloud.rpc('gdc_v41_review_registration',{p_member_id:id,p_revision:revision,p_action:action,p_hpf:action==='approve'?Number(hpf):null,p_note:note});if(error)throw error;if(epoch===cloudEpoch){closeModal();showToast('Đã lưu quyết định trên Cloud.');}}
+ catch(err){if(epoch===cloudEpoch)showToast(authError(err),true);}finally{cloudBusy=false;b.disabled=false;if(epoch===cloudEpoch)await refreshCloud(false,true);}
+}
     async function boot() {
       if(new URLSearchParams(location.hash.slice(1)).get('type')==='recovery')return;
       SafeStorage.remove(SESSION_KEY);renderAuthScreen();
       if(!cloud){showToast('Không tải được thư viện Supabase.',true);return;}
       const {data}=await cloud.auth.getSession();if(data.session)await refreshCloud(true,true);
-      cloud.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){cloudEpoch++;hideCloudApp();authTab='login';renderAuthScreen();}else if(event==='SIGNED_IN'&&cloudProfile&&session?.user?.id&&session.user.id!==cloudSessionId){cloudEpoch++;hideCloudApp();authTab='login';renderAuthScreen();auth38Message('Tài khoản trên trình duyệt đã thay đổi. Vui lòng đăng nhập lại.');}});
+      cloud.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){cloudEpoch++;hideCloudApp();authTab='login';renderAuthScreen();}else if(event==='SIGNED_IN'&&(cloudProfile||regPending)&&session?.user?.id&&session.user.id!==(cloudSessionId||regPending?.id)){cloudEpoch++;hideCloudApp();authTab='login';renderAuthScreen();auth38Message('Tài khoản trên trình duyệt đã thay đổi. Vui lòng đăng nhập lại.');}});
       window.addEventListener('online',()=>{if(cloudProfile){if(activeTab==='overview')renderCurrentTab();void refreshCloud(false,true);}});
       window.addEventListener('offline',()=>{if(cloudProfile&&activeTab==='overview')renderCurrentTab();});
       document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();toggleDrawer(false);}});
