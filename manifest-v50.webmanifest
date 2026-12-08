@@ -1,0 +1,26 @@
+{
+  "id": "./cloud-v50-rc.html",
+  "name": "Green Dinkers Club V5.0 RC",
+  "short_name": "GDC 5.0 RC",
+  "description": "Nền tảng quản lý thi đấu và thành viên Green Dinkers Club – bản nghiệm thu.",
+  "lang": "vi",
+  "start_url": "./cloud-v50-rc.html",
+  "scope": "./cloud-v50-rc.html",
+  "display": "standalone",
+  "background_color": "#F5F0DC",
+  "theme_color": "#0B4A23",
+  "icons": [
+    {
+      "src": "./gdc-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./gdc-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
