@@ -6,7 +6,20 @@
   <meta name="referrer" content="no-referrer">
   <title>GREEN DINKERS CLUB — V5.0 Release Candidate</title>
   <script>if(new URLSearchParams(location.hash.slice(1)).get('type')==='recovery' && location.protocol==='https:'){location.replace('./auth-v41.html'+location.hash);}</script>
-  <link id="dynamic-favicon" rel="icon" href="" />
+  <meta name="description" content="Hệ thống quản lý Green Dinkers Club Pickleball. Bản thử nghiệm V5.0 RC.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="vi_VN">
+  <meta property="og:site_name" content="Green Dinkers Club">
+  <meta property="og:title" content="Green Dinkers Club Pickleball | V5.0 RC">
+  <meta property="og:description" content="Mở ứng dụng quản lý CLB và trải nghiệm bản thử nghiệm V5.0.">
+  <meta property="og:url" content="https://greendinkersclub.github.io/green-dinkes/cloud-v50-rc.html?logo=20261210">
+  <meta property="og:image" content="https://greendinkersclub.github.io/green-dinkes/gdc-v50-logo-20261210-share.jpg">
+  <meta property="og:image:secure_url" content="https://greendinkersclub.github.io/green-dinkes/gdc-v50-logo-20261210-share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Logo Green Dinkers Club Pickleball">
+  <link rel="icon" type="image/png" sizes="192x192" href="./gdc-v50-logo-20261210-192.png" />
   <style>
     :root {
       --forest: #0B4A23;
@@ -373,7 +386,7 @@
   </style>
 <link rel="manifest" href="./manifest-v50.webmanifest">
 <meta name="theme-color" content="#0B4A23">
-<link rel="apple-touch-icon" href="./gdc-icon-192.png">
+<link rel="apple-touch-icon" sizes="192x192" href="./gdc-v50-logo-20261210-192.png">
 <style>[data-player][hidden],[data-balance][hidden]{display:none!important}</style>
 <script src="./qrcode-v42.js" defer></script>
 <script src="./pwa-v50.js" defer></script>
@@ -524,78 +537,10 @@
     }
 
     // =========================================================================
-    // 1. OFFICIAL BRAND LOGO SVG & FAVICON
+    // 1. OFFICIAL GDC V5.0 RC BRAND
     // =========================================================================
-    function getLogoSVG() {
-      return `
-      <svg viewBox="0 0 260 260" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <path id="gdTopArc" d="M 34,126 A 96,96 0 1,1 226,126" fill="none"/>
-          <path id="gdBotArc" d="M 46,162 A 92,92 0 0,0 214,162" fill="none"/>
-          <clipPath id="gdCenterClip"><circle cx="130" cy="122" r="70"/></clipPath>
-        </defs>
-        <circle cx="130" cy="122" r="115" fill="#F5F0DC" stroke="#0B4A23" stroke-width="8"/>
-        <circle cx="130" cy="122" r="72" fill="#0B4A23"/>
-        <text fill="#0B4A23" font-family="Georgia, serif" font-weight="900" font-size="25" letter-spacing="2">
-          <textPath href="#gdTopArc" startOffset="50%" text-anchor="middle">GREEN DINKERS</textPath>
-        </text>
-        <g transform="translate(27,124)">
-          <path d="M12,12 C2,10 -2,-2 4,-12 C12,-6 15,3 12,12 Z" fill="#55962B"/>
-          <path d="M13,12 C15,2 21,-5 28,-8 C27,3 21,10 13,12 Z" fill="#55962B"/>
-        </g>
-        <g transform="translate(233,124) scale(-1,1)">
-          <path d="M12,12 C2,10 -2,-2 4,-12 C12,-6 15,3 12,12 Z" fill="#55962B"/>
-          <path d="M13,12 C15,2 21,-5 28,-8 C27,3 21,10 13,12 Z" fill="#55962B"/>
-        </g>
-        <circle cx="62" cy="196" r="3.5" fill="#55962B"/>
-        <circle cx="198" cy="196" r="3.5" fill="#55962B"/>
-        <text x="130" y="207" text-anchor="middle" fill="#0B4A23" font-family="Georgia, serif" font-weight="900" font-size="23" letter-spacing="3.5">CLUB</text>
-        <text fill="#246A34" font-family="sans-serif" font-weight="800" font-size="11.5" letter-spacing="4.5">
-          <textPath href="#gdBotArc" startOffset="50%" text-anchor="middle">PICKLEBALL</textPath>
-        </text>
-        <g clip-path="url(#gdCenterClip)">
-          <polygon points="56,144 204,144 226,196 34,196" fill="#246A34"/>
-          <line x1="56" y1="144" x2="204" y2="144" stroke="#FFFFFF" stroke-width="2.5"/>
-          <line x1="94" y1="144" x2="72" y2="196" stroke="#FFFFFF" stroke-width="2"/>
-          <line x1="166" y1="144" x2="188" y2="196" stroke="#FFFFFF" stroke-width="2"/>
-          <line x1="130" y1="166" x2="130" y2="196" stroke="#FFFFFF" stroke-width="2"/>
-          <rect x="54" y="122" width="152" height="22" fill="none" stroke="#FFFFFF" stroke-width="1.4" opacity="0.9"/>
-          <line x1="54" y1="122" x2="206" y2="122" stroke="#FFFFFF" stroke-width="3"/>
-          <g transform="rotate(-38 122 136)">
-            <rect x="78" y="80" width="48" height="62" rx="15" fill="#246A34" stroke="#94C93D" stroke-width="3.2"/>
-            <rect x="97" y="142" width="10" height="32" rx="3" fill="#0B4A23" stroke="#94C93D" stroke-width="2"/>
-          </g>
-          <g transform="rotate(38 138 136)">
-            <rect x="134" y="80" width="48" height="62" rx="15" fill="#246A34" stroke="#94C93D" stroke-width="3.2"/>
-            <rect x="153" y="142" width="10" height="32" rx="3" fill="#0B4A23" stroke="#94C93D" stroke-width="2"/>
-          </g>
-          <circle cx="130" cy="79" r="20" fill="#94C93D" stroke="#0B4A23" stroke-width="2"/>
-          <g fill="#0B4A23">
-            <circle cx="130" cy="68" r="2.5"/><circle cx="120" cy="74" r="2.5"/><circle cx="140" cy="74" r="2.5"/>
-            <circle cx="130" cy="80" r="2.7"/><circle cx="119" cy="85" r="2.4"/><circle cx="141" cy="85" r="2.4"/>
-            <circle cx="130" cy="91" r="2.4"/>
-          </g>
-        </g>
-        <g>
-          <path d="M 32,212 L 54,218 L 46,240 L 22,235 L 34,224 Z" fill="#0B4A23" stroke="#94C93D" stroke-width="1.6"/>
-          <path d="M 228,212 L 206,218 L 214,240 L 238,235 L 226,224 Z" fill="#0B4A23" stroke="#94C93D" stroke-width="1.6"/>
-          <path d="M 46,216 Q 130,238 214,216 L 208,243 Q 130,263 52,243 Z" fill="#0B4A23" stroke="#94C93D" stroke-width="2"/>
-          <text x="130" y="241" text-anchor="middle" fill="#FAF7EC" font-family="sans-serif" font-weight="900" font-size="12.5" letter-spacing="1.2">TOUCH IS OUR POWER</text>
-        </g>
-      </svg>`;
-    }
-
     function renderBrandLogo(size = 52) {
-      if (state.brandLogo) {
-        return `<img src="${state.brandLogo}" alt="Green Dinkers Logo" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:contain;background:#F5F0DC;border:2px solid #0B4A23;flex-shrink:0;" />`;
-      }
-      return `<div style="width:${size}px;height:${size}px;display:inline-block;flex-shrink:0;">${getLogoSVG()}</div>`;
-    }
-
-    function syncFavicon() {
-      const link = document.getElementById('dynamic-favicon');
-      if (!link) return;
-      link.href = state.brandLogo || ('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(getLogoSVG().trim()));
+      return `<img class="gdc-brand-logo" src="./gdc-v50-logo-20261210-512.png" alt="Green Dinkers Club Pickleball" width="${size}" height="${size}" style="width:${size}px;height:${size}px;object-fit:contain;border-radius:12%;flex-shrink:0;" />`;
     }
 
     // =========================================================================
@@ -678,7 +623,6 @@
       const members = [];
 
       return {
-        brandLogo: null,
         leaderboardTab: 'hpf',
         paddleStack: [],
         customLessons: [],
@@ -832,7 +776,6 @@
     }
 
     function renderAuthScreen() {
-      syncFavicon();
       tempAvatarData = null;
       document.getElementById('auth-screen').style.display = 'flex';
       document.getElementById('app-root').style.display = 'none';
@@ -2424,16 +2367,12 @@
       document.getElementById('view-settings').innerHTML = `
         <div class="stack">
           <div class="card">
-            <div class="card-header"><div><div class="card-title">🎨 Bộ Nhận diện Thương hiệu (Brand Kit)</div><div class="card-sub">Bấm vào từng ô màu để copy mã HEX • Tải ảnh Logo gốc đồng bộ toàn trang</div></div></div>
+            <div class="card-header"><div><div class="card-title">🎨 Bộ Nhận diện Thương hiệu (Brand Kit)</div><div class="card-sub">Bấm vào từng ô màu để sao chép mã HEX.</div></div></div>
             <div class="grid-5" style="margin-bottom:14px;">
               ${swatches.map(s => `<div class="swatch-card" onclick="copyText('${s.hex}')"><div class="swatch-color" style="background:${s.hex};"></div><div class="swatch-info"><strong>${s.name}</strong><div style="color:var(--forest);font-weight:800;">${s.hex}</div><div style="color:var(--muted);font-size:10.5px;">${s.desc}</div></div></div>`).join('')}
             </div>
             <div class="row" style="background:var(--cream);padding:14px;border-radius:14px;border:1px solid var(--border);justify-content:space-between;">
-              <div class="row" style="gap:14px;">${renderBrandLogo(70)}<div><div style="font-weight:900;color:var(--forest);">Logo Chính thức</div><div style="font-size:12px;color:var(--muted);">${state.brandLogo ? 'Đang dùng ảnh Logo gốc tùy chỉnh' : 'Đang dùng Logo Vector SVG chuẩn'}</div></div></div>
-              <div class="row">
-                <label class="btn btn-primary btn-sm" style="cursor:pointer;">📤 Tải file Logo gốc<input type="file" accept="image/*" style="display:none;" onchange="uploadBrandLogo(event)" /></label>
-                ${state.brandLogo ? '<button class="btn btn-outline btn-sm" onclick="resetBrandLogo()">↺ Khôi phục SVG</button>' : ''}
-              </div>
+              <div class="row" style="gap:14px;">${renderBrandLogo(70)}<div><div style="font-weight:900;color:var(--forest);">Logo Chính thức</div><div style="font-size:12px;color:var(--muted);">Logo gốc dùng chung cho mọi thiết bị trên V5.0 RC.</div></div></div>
             </div>
           </div>
 
@@ -2483,8 +2422,6 @@
       `);
     }
     function confirmResetStats() { applyCleanStatsReset(state, true); saveState(); closeModal(); renderAll(); showToast('Đã reset điểm khởi tạo theo giới tính & thắng/thua về 0-0!'); }
-    function uploadBrandLogo(e) { const f = e.target.files?.[0]; if (f) compressImageFile(f, 360, data => { state.brandLogo = data; saveState(); renderAll(); showToast('Đã cập nhật Logo gốc!'); }); }
-    function resetBrandLogo() { state.brandLogo = null; saveState(); renderAll(); showToast('Đã khôi phục Logo SVG!'); }
     function saveCfg(e) {
       e.preventDefault();
       for (const [k, v] of new FormData(e.target).entries()) state.ratingCfg[k] = Number(v);
@@ -2512,7 +2449,6 @@
     function renderShell() {
       const u = getCurrentUser();
       if (!u) return;
-      syncFavicon();
       document.getElementById('sidebar-logo').innerHTML = renderBrandLogo(52);
       document.getElementById('nav-settings').style.display = isAdmin() ? 'flex' : 'none';
       document.getElementById('nav-schedule44').style.display=isOrganizer()?'flex':'none';

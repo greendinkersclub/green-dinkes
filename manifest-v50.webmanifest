@@ -11,16 +11,22 @@
   "theme_color": "#0B4A23",
   "icons": [
     {
-      "src": "./gdc-icon-192.png",
+      "src": "./gdc-v50-logo-20261210-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./gdc-icon-512.png",
+      "src": "./gdc-v50-logo-20261210-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./gdc-v50-logo-20261210-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
