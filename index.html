@@ -1768,7 +1768,7 @@
             '</div>' +
 
             (mvp
-              ? '<div class="p-3.5 rounded-2xl bg-white/10 border border-[#94C93D]/45 flex items-center gap-3">' +
+              ? '<button type="button" data-view-member-profile="' + mvp.user.id + '" class="w-full text-left p-3.5 rounded-2xl bg-white/10 border border-[#94C93D]/45 flex items-center gap-3 active:scale-[0.99] transition-transform">' +
                   '<div class="relative shrink-0">' +
                     renderAvatar(mvp.user, 'w-14 h-14 text-lg') +
                     '<span class="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-amber-400 text-[#073317] text-[11px] font-extrabold flex items-center justify-center shadow">#1</span>' +
@@ -1785,18 +1785,19 @@
                       (mvp.periodStats.dailyMatches > 0 ? '<span class="px-1.5 py-0.5 rounded-lg bg-white/10 text-[#F5F0DC]/90 text-[10px]">' + mvp.periodStats.dailyMatches + ' lượt ngày</span>' : '') +
                     '</div>' +
                   '</div>' +
-                '</div>' +
+                  '<i data-lucide="chevron-right" class="w-4 h-4 text-[#94C93D] shrink-0"></i>' +
+                '</button>' +
                 (runners.length > 0
                   ? '<div class="grid grid-cols-2 gap-2 mt-2.5">' +
                       runners.map(function (r, idx) {
                         return (
-                          '<div class="p-2.5 rounded-2xl bg-white/10 flex items-center gap-2 min-w-0">' +
+                          '<button type="button" data-view-member-profile="' + r.user.id + '" class="w-full text-left p-2.5 rounded-2xl bg-white/10 flex items-center gap-2 min-w-0 active:scale-[0.98] transition-transform">' +
                             '<span class="w-6 h-6 rounded-full bg-white/15 text-[#F5F0DC] text-[10px] font-extrabold flex items-center justify-center shrink-0">#' + (idx + 2) + '</span>' +
                             '<div class="min-w-0 flex-1">' +
                               '<div class="text-xs font-bold text-white truncate">' + escapeHtml(r.user.profile.fullName) + '</div>' +
                               '<div class="text-[10px] text-[#94C93D] font-semibold">+' + r.periodStats.points + 'đ • ' + r.periodStats.wins + 'T-' + r.periodStats.losses + 'B</div>' +
                             '</div>' +
-                          '</div>'
+                          '</button>'
                         );
                       }).join('') +
                     '</div>'
@@ -3342,18 +3343,14 @@
         const aWon = hasScore && Number(m.scoreA) > Number(m.scoreB);
         const bWon = hasScore && Number(m.scoreB) > Number(m.scoreA);
 
-        const renderTeamNames = function (list, won, alignRight) {
+        const renderTeamNames = function (list, won) {
           const colorCls = won ? 'text-[#0B4A23]' : 'text-[#073317]';
           if (list.length <= 1) {
             return '<div class="text-xs font-extrabold leading-snug break-words ' + colorCls + '">' + escapeHtml(list[0] || 'Chưa rõ') + '</div>';
           }
-          return '<div class="space-y-0.5">' +
-            list.map(function (name, idx) {
-              return '<div class="text-xs font-extrabold leading-snug break-words ' + colorCls + '">' +
-                (idx > 0 && !alignRight ? '<span class="text-[#55962B] font-bold mr-1">&amp;</span>' : '') +
-                escapeHtml(name) +
-                (idx > 0 && alignRight ? '<span class="text-[#55962B] font-bold ml-1">&amp;</span>' : '') +
-              '</div>';
+          return '<div class="space-y-1">' +
+            list.map(function (name) {
+              return '<div class="text-xs font-extrabold leading-snug break-words ' + colorCls + '">' + escapeHtml(name) + '</div>';
             }).join('') +
           '</div>';
         };
@@ -3376,14 +3373,14 @@
 
             '<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-2.5 px-3 rounded-2xl bg-[#F7F5EC]">' +
               '<div class="text-left min-w-0">' +
-                renderTeamNames(tAList, aWon, false) +
+                renderTeamNames(tAList, aWon) +
                 (aWon ? '<span class="inline-block mt-0.5 text-[10px] font-bold text-[#55962B]">Thắng</span>' : '') +
               '</div>' +
               '<div class="px-2.5 py-1.5 rounded-xl bg-[#0B4A23] text-white font-mono font-extrabold text-xs text-center min-w-[54px] shrink-0">' +
                 (hasScore ? (m.scoreA + ' - ' + m.scoreB) : 'VS') +
               '</div>' +
               '<div class="text-right min-w-0">' +
-                renderTeamNames(tBList, bWon, true) +
+                renderTeamNames(tBList, bWon) +
                 (bWon ? '<span class="inline-block mt-0.5 text-[10px] font-bold text-[#55962B]">Thắng</span>' : '') +
               '</div>' +
             '</div>' +
@@ -3489,8 +3486,12 @@
         const activeMembers = state.users.filter(function (u) { return u.role === 'member' && u.status === 'active'; });
 
         if (existing) {
-          const tANames = existing.teamA.map(getUserDisplayName).join(' & ');
-          const tBNames = existing.teamB.map(getUserDisplayName).join(' & ');
+          const tALines = (existing.teamA || []).map(function (uid) {
+            return '<div class="text-xs font-bold text-[#073317] leading-snug break-words">' + escapeHtml(getUserDisplayName(uid)) + '</div>';
+          }).join('');
+          const tBLines = (existing.teamB || []).map(function (uid) {
+            return '<div class="text-xs font-bold text-[#073317] leading-snug break-words">' + escapeHtml(getUserDisplayName(uid)) + '</div>';
+          }).join('');
           openModal(
             '<div class="p-5 sm:p-6">' +
               '<div class="flex items-center justify-between mb-4">' +
@@ -3504,11 +3505,11 @@
                 '</div>' +
                 '<div class="grid grid-cols-2 gap-3">' +
                   '<div class="p-3 rounded-2xl bg-white border border-[#E5E0CE] text-center">' +
-                    '<div class="text-xs font-bold text-[#073317] mb-2 truncate">' + escapeHtml(tANames) + '</div>' +
+                    '<div class="space-y-0.5 mb-2">' + tALines + '</div>' +
                     '<input type="number" id="sc-a" min="0" max="99" class="input-gdc text-center text-xl font-extrabold" value="' + (existing.scoreA != null ? existing.scoreA : '') + '" placeholder="11" required />' +
                   '</div>' +
                   '<div class="p-3 rounded-2xl bg-white border border-[#E5E0CE] text-center">' +
-                    '<div class="text-xs font-bold text-[#073317] mb-2 truncate">' + escapeHtml(tBNames) + '</div>' +
+                    '<div class="space-y-0.5 mb-2">' + tBLines + '</div>' +
                     '<input type="number" id="sc-b" min="0" max="99" class="input-gdc text-center text-xl font-extrabold" value="' + (existing.scoreB != null ? existing.scoreB : '') + '" placeholder="7" required />' +
                   '</div>' +
                 '</div>' +
@@ -4103,21 +4104,24 @@
                   const st = statsMap[m.id] || { rating: 3.0, totalPoints: 0, wins: 0, losses: 0, badges: [] };
                   const rankBadge = rank === 1 ? 'bg-amber-400 text-[#073317]' : (rank === 2 ? 'bg-gray-300 text-gray-800' : (rank === 3 ? 'bg-amber-700 text-white' : 'bg-[#F5F0DC] text-[#0B4A23]'));
                   return (
-                    '<div class="p-3.5 rounded-2xl bg-white border border-[#E5E0CE] shadow-sm flex items-center gap-3">' +
+                    '<button type="button" data-view-member-profile="' + m.id + '" class="w-full text-left p-3.5 rounded-2xl bg-white border border-[#E5E0CE] shadow-sm flex items-center gap-3 active:scale-[0.99] transition-transform hover:border-[#94C93D]">' +
                       '<span class="w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 ' + rankBadge + '">#' + rank + '</span>' +
                       renderAvatar(m, 'w-11 h-11 text-xs') +
                       '<div class="flex-1 min-w-0">' +
-                        '<div class="flex items-center gap-1.5">' +
-                          '<span class="font-bold text-xs text-[#073317] truncate">' + escapeHtml(m.profile.fullName) + '</span>' +
+                        '<div class="flex items-center gap-1.5 flex-wrap">' +
+                          '<span class="font-bold text-xs text-[#073317] leading-snug break-words">' + escapeHtml(m.profile.fullName) + '</span>' +
+                          (m.profile.nickname ? '<span class="text-[10px] text-[#246A34] font-semibold">(' + escapeHtml(m.profile.nickname) + ')</span>' : '') +
                           (m.id === user.id ? '<span class="px-1.5 py-0.5 rounded bg-[#94C93D]/25 text-[#0B4A23] text-[10px] font-bold">Bạn</span>' : '') +
+                          (m.canManageFund ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">Thủ quỹ</span>' : '') +
                         '</div>' +
                         '<div class="text-[11px] text-gray-500 mt-0.5">' + st.totalPoints + 'đ thành tích (+' + (st.dailyParticipationPoints || 0) + 'đ ngày) • ' + (st.dailyMatches || 0) + ' lượt ngày • ' + st.wins + 'T-' + st.losses + 'B</div>' +
+                        '<div class="text-[10px] text-[#55962B] font-semibold mt-0.5">Chạm để xem hồ sơ &amp; lịch sử đấu →</div>' +
                       '</div>' +
                       '<div class="text-right shrink-0">' +
                         '<div class="px-2.5 py-1 rounded-xl bg-[#0B4A23] text-[#94C93D] font-mono text-xs font-extrabold">' + st.rating.toFixed(2) + '</div>' +
                         '<div class="text-[9px] text-gray-400 mt-0.5">Điểm trình</div>' +
                       '</div>' +
-                    '</div>'
+                    '</button>'
                   );
                 }).join('') +
               '</div>')
@@ -4225,6 +4229,12 @@
       }
 
       function bindSharedInteractiveEvents(currentUser, statsMap) {
+        document.querySelectorAll('[data-view-member-profile]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const uid = btn.getAttribute('data-view-member-profile');
+            if (uid) openPublicMemberProfileModal(uid, currentUser, statsMap);
+          });
+        });
         updateSyncIndicators();
         document.querySelectorAll('[data-trigger-sync]').forEach(function (btn) {
           btn.addEventListener('click', function () {
@@ -5208,6 +5218,154 @@
           showToast('Đã xóa thành viên khỏi G.D.C.', 'info');
           render();
         });
+      }
+
+      function openPublicMemberProfileModal(uid, currentUser, statsMap) {
+        const u = getUserById(uid);
+        if (!u) return;
+        const p = u.profile || {};
+        const st = (statsMap && statsMap[uid]) || { rating: 3.0, totalPoints: 0, dailyParticipationPoints: 0, dailyMatches: 0, activeDays: 0, todayMatches: 0, wins: 0, losses: 0, winRate: 0, badges: [] };
+
+        const activeRanked = state.users
+          .filter(function (x) { return x.role === 'member' && x.status === 'active'; })
+          .sort(function (a, b) {
+            const sa = (statsMap && statsMap[a.id]) || { rating: 3, totalPoints: 0, wins: 0 };
+            const sb = (statsMap && statsMap[b.id]) || { rating: 3, totalPoints: 0, wins: 0 };
+            if (sb.rating !== sa.rating) return sb.rating - sa.rating;
+            if (sb.totalPoints !== sa.totalPoints) return sb.totalPoints - sa.totalPoints;
+            return sb.wins - sa.wins;
+          });
+        const rankIdx = activeRanked.findIndex(function (x) { return x.id === uid; });
+        const rankLabel = rankIdx >= 0 ? ('Hạng #' + (rankIdx + 1)) : '';
+
+        const recentMatches = state.matches
+          .filter(function (m) {
+            if (m.status !== 'approved') return false;
+            const inA = Array.isArray(m.teamA) && m.teamA.indexOf(uid) !== -1;
+            const inB = Array.isArray(m.teamB) && m.teamB.indexOf(uid) !== -1;
+            return inA || inB;
+          })
+          .sort(function (a, b) {
+            return String(b.matchTime || b.approvedAt || b.createdAt || '').localeCompare(String(a.matchTime || a.approvedAt || a.createdAt || ''));
+          })
+          .slice(0, 5);
+
+        const recentHtml = recentMatches.length === 0
+          ? '<div class="p-3 rounded-2xl bg-[#F7F5EC] text-center text-[11px] text-gray-400">Chưa có trận đấu nào được phê duyệt.</div>'
+          : '<div class="space-y-2">' +
+              recentMatches.map(function (m) {
+                const inA = (m.teamA || []).indexOf(uid) !== -1;
+                const sA = Number(m.scoreA || 0);
+                const sB = Number(m.scoreB || 0);
+                const won = inA ? (sA > sB) : (sB > sA);
+                const myTeam = (inA ? m.teamA : m.teamB).map(getUserDisplayName).join(' & ');
+                const oppTeam = (inA ? m.teamB : m.teamA).map(getUserDisplayName).join(' & ');
+                const myScore = inA ? sA : sB;
+                const oppScore = inA ? sB : sA;
+                return (
+                  '<div class="p-2.5 rounded-2xl bg-white border border-[#E5E0CE] flex items-center justify-between gap-2">' +
+                    '<div class="min-w-0 flex-1">' +
+                      '<div class="flex items-center gap-1.5 flex-wrap">' +
+                        '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ' + (won ? 'bg-emerald-100 text-[#0B4A23]' : 'bg-red-50 text-red-700') + '">' + (won ? 'THẮNG' : 'THUA') + '</span>' +
+                        '<span class="text-[10px] font-semibold text-gray-500">' + (m.format === 'singles' ? 'Đơn 1v1' : 'Đôi 2v2') + (m.category === 'event' ? ' • Giải đấu' : ' • Hàng ngày') + '</span>' +
+                      '</div>' +
+                      '<div class="text-[11px] font-bold text-[#073317] mt-1 leading-snug break-words">' + escapeHtml(myTeam) + ' <span class="text-gray-400 font-normal">vs</span> ' + escapeHtml(oppTeam) + '</div>' +
+                      '<div class="text-[10px] text-gray-400 mt-0.5">' + formatDateTime(m.matchTime || m.approvedAt || m.createdAt) + '</div>' +
+                    '</div>' +
+                    '<div class="px-2.5 py-1 rounded-xl font-mono text-xs font-extrabold shrink-0 ' + (won ? 'bg-[#0B4A23] text-[#94C93D]' : 'bg-gray-100 text-gray-700') + '">' + myScore + ' - ' + oppScore + '</div>' +
+                  '</div>'
+                );
+              }).join('') +
+            '</div>';
+
+        const phoneClean = String(p.phone || '').replace(/[^0-9+]/g, '');
+
+        openModal(
+          '<div class="p-5 sm:p-6 space-y-3.5">' +
+            '<div class="flex items-center justify-between">' +
+              '<h3 class="text-base font-extrabold text-[#073317]">Hồ sơ thành viên G.D.C</h3>' +
+              '<button type="button" data-close-modal class="w-8 h-8 rounded-full bg-[#F5F0DC] text-[#0B4A23] flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>' +
+            '</div>' +
+
+            '<div class="brand-gradient rounded-3xl p-4 text-[#F5F0DC] shadow-md border border-[#94C93D]/40">' +
+              '<div class="flex items-center gap-3">' +
+                renderAvatar(u, 'w-14 h-14 text-lg') +
+                '<div class="min-w-0 flex-1">' +
+                  '<div class="font-extrabold text-base text-white leading-snug break-words">' + escapeHtml(p.fullName || u.username) + '</div>' +
+                  (p.nickname ? '<div class="text-xs text-[#94C93D] font-semibold">"' + escapeHtml(p.nickname) + '"</div>' : '') +
+                  '<div class="flex flex-wrap items-center gap-1.5 mt-1.5">' +
+                    (rankLabel ? '<span class="px-2 py-0.5 rounded-full bg-[#94C93D] text-[#073317] text-[10px] font-extrabold">' + rankLabel + '</span>' : '') +
+                    (u.memberCode ? '<span class="px-2 py-0.5 rounded-full bg-white/15 text-[#F5F0DC] text-[10px] font-mono font-bold">' + escapeHtml(u.memberCode) + '</span>' : '') +
+                    (u.canManageFund ? '<span class="px-2 py-0.5 rounded-full bg-amber-300 text-[#073317] text-[10px] font-extrabold">Thủ quỹ</span>' : '') +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+              (st.badges && st.badges.length > 0
+                ? '<div class="flex flex-wrap gap-1 mt-3 pt-2.5 border-t border-white/15">' +
+                    st.badges.map(function (b) {
+                      return '<span class="px-2 py-0.5 rounded-full bg-[#94C93D]/25 text-[#94C93D] text-[10px] font-bold">★ ' + escapeHtml(b) + '</span>';
+                    }).join('') +
+                  '</div>'
+                : '') +
+            '</div>' +
+
+            '<div class="grid grid-cols-2 gap-2 text-center">' +
+              '<div class="p-2.5 rounded-2xl bg-[#0B4A23] text-white">' +
+                '<div class="text-[10px] text-[#94C93D]">Điểm trình</div>' +
+                '<div class="text-base font-extrabold mt-0.5">' + st.rating.toFixed(2) + '</div>' +
+              '</div>' +
+              '<div class="p-2.5 rounded-2xl bg-white border border-[#E5E0CE]">' +
+                '<div class="text-[10px] text-gray-400">Điểm thành tích</div>' +
+                '<div class="text-base font-extrabold text-[#073317] mt-0.5">' + st.totalPoints + '</div>' +
+                '<div class="text-[10px] font-bold text-[#55962B]">+' + (st.dailyParticipationPoints || 0) + 'đ lượt ngày</div>' +
+              '</div>' +
+              '<div class="p-2.5 rounded-2xl bg-white border border-[#E5E0CE]">' +
+                '<div class="text-[10px] text-gray-400">Chuyên cần hàng ngày</div>' +
+                '<div class="text-sm font-extrabold text-[#0B4A23] mt-0.5">' + (st.dailyMatches || 0) + ' trận • ' + (st.activeDays || 0) + ' ngày</div>' +
+                '<div class="text-[10px] text-gray-500">Hôm nay: ' + (st.todayMatches || 0) + ' trận</div>' +
+              '</div>' +
+              '<div class="p-2.5 rounded-2xl bg-white border border-[#E5E0CE]">' +
+                '<div class="text-[10px] text-gray-400">Thành tích đấu</div>' +
+                '<div class="text-sm font-extrabold text-[#073317] mt-0.5">' + st.wins + ' Thắng - ' + st.losses + ' Thua</div>' +
+                '<div class="text-[10px] text-[#55962B] font-semibold">Tỷ lệ thắng ' + (st.winRate || 0) + '%</div>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="p-3.5 rounded-2xl bg-white border border-[#E5E0CE] space-y-2.5">' +
+              '<div class="text-xs font-extrabold text-[#073317] flex items-center gap-1.5"><i data-lucide="user-round" class="w-3.5 h-3.5 text-[#55962B]"></i> Thông tin cá nhân</div>' +
+              '<div class="grid grid-cols-2 gap-2.5 text-xs">' +
+                '<div><span class="text-gray-400 block text-[10px]">Trình độ đăng ký</span><strong class="text-[#073317]">' + escapeHtml(p.skillLevel || 'Chưa cập nhật') + '</strong></div>' +
+                '<div><span class="text-gray-400 block text-[10px]">Tay thuận</span><strong class="text-[#073317]">' + escapeHtml(p.dominantHand || 'Chưa cập nhật') + '</strong></div>' +
+                '<div><span class="text-gray-400 block text-[10px]">Vợt đang dùng</span><strong class="text-[#073317]">' + escapeHtml(p.paddle || 'Chưa cập nhật') + '</strong></div>' +
+                '<div><span class="text-gray-400 block text-[10px]">Giới tính / Size áo</span><strong class="text-[#073317]">' + escapeHtml(p.gender || '—') + ' • ' + escapeHtml(p.shirtSize || '—') + '</strong></div>' +
+                (p.dob ? '<div><span class="text-gray-400 block text-[10px]">Ngày sinh</span><strong class="text-[#073317]">' + formatDateOnly(p.dob) + '</strong></div>' : '') +
+                (p.phone
+                  ? '<div><span class="text-gray-400 block text-[10px]">Liên hệ CLB</span><a href="tel:' + escapeHtml(phoneClean) + '" class="font-bold text-[#0B4A23] underline inline-flex items-center gap-1">' + escapeHtml(p.phone) + '</a></div>'
+                  : '') +
+              '</div>' +
+              (p.bio
+                ? '<div class="pt-2 border-t border-[#F0ECE0] text-xs text-gray-600 leading-relaxed whitespace-pre-line"><span class="text-[10px] font-bold text-gray-400 block mb-0.5">Giới thiệu</span>' + escapeHtml(p.bio) + '</div>'
+                : '') +
+            '</div>' +
+
+            '<div>' +
+              '<div class="text-xs font-extrabold text-[#073317] mb-2 flex items-center gap-1.5"><i data-lucide="history" class="w-3.5 h-3.5 text-[#55962B]"></i> 5 trận đấu gần nhất</div>' +
+              recentHtml +
+            '</div>' +
+
+            (currentUser && currentUser.role === 'admin'
+              ? '<button type="button" id="btn-pub-open-admin-detail" class="btn-primary w-full text-xs py-2.5">Mở quản trị thành viên (Admin)</button>'
+              : '') +
+          '</div>'
+        );
+
+        document.querySelectorAll('[data-close-modal]').forEach(function (b) { b.addEventListener('click', closeModal); });
+        const adminBtn = document.getElementById('btn-pub-open-admin-detail');
+        if (adminBtn) {
+          adminBtn.addEventListener('click', function () {
+            openMemberDetailModal(uid, statsMap);
+          });
+        }
       }
 
       function openMemberDetailModal(uid, statsMap) {

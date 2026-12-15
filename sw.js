@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gdc-club-pwa-v10';
+const CACHE_NAME = 'gdc-club-pwa-v12';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -76,21 +76,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for HTML navigation: instant startup + background refresh
+  // Network-first for HTML navigation so GitHub Pages updates appear immediately
   if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
-        cache.match('./index.html').then((cached) => {
-          const networkFetch = fetch(req)
-            .then((res) => {
-              if (res && res.status === 200) {
-                cache.put('./index.html', res.clone());
-              }
-              return res;
-            })
-            .catch(() => cached);
-          return cached || networkFetch;
-        })
+        fetch(req, { cache: 'no-cache' })
+          .then((res) => {
+            if (res && res.status === 200) {
+              cache.put('./index.html', res.clone());
+            }
+            return res;
+          })
+          .catch(() => cache.match('./index.html'))
       )
     );
     return;
