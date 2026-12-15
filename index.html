@@ -2264,7 +2264,7 @@
                               return '<option value="' + ev.id + '"' + (ui.pairEventId === ev.id ? ' selected' : '') + '>' + escapeHtml(ev.name) + ' (' + formatDateOnly(ev.date) + ')</option>';
                             }).join('') +
                           '</select>'
-                        : '<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">Chưa có giải nội bộ nào. ' + (isAdmin ? 'Chuyển qua tab Giải nội bộ để tạo mới.' : 'Admin chưa mở giải nội bộ.') + '</div>') +
+                        : '<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">Chưa có giải nội bộ nào. ' + (isAdmin ? 'Chuyển qua tab Giải đấu để tạo mới.' : 'Admin chưa mở giải nội bộ.') + '</div>') +
                     '</div>'
                   : '') +
                 '<div class="mt-2.5">' +
@@ -2337,7 +2337,7 @@
             '<div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#F5F0DC]">' +
               '<button type="button" data-match-sub="board" class="py-2 rounded-xl text-xs font-bold transition-all ' + (ui.matchSubTab === 'board' ? 'bg-[#0B4A23] text-white shadow-sm' : 'text-[#0B4A23]/80') + '">Trận đấu</button>' +
               '<button type="button" data-match-sub="pair" class="py-2 rounded-xl text-xs font-bold transition-all ' + (ui.matchSubTab === 'pair' ? 'bg-[#0B4A23] text-white shadow-sm' : 'text-[#0B4A23]/80') + '">Ghép cặp</button>' +
-              '<button type="button" data-match-sub="events" class="py-2 rounded-xl text-xs font-bold transition-all ' + (ui.matchSubTab === 'events' ? 'bg-[#0B4A23] text-white shadow-sm' : 'text-[#0B4A23]/80') + '">Giải nội bộ</button>' +
+              '<button type="button" data-match-sub="events" class="py-2 rounded-xl text-xs font-bold transition-all ' + (ui.matchSubTab === 'events' ? 'bg-[#0B4A23] text-white shadow-sm' : 'text-[#0B4A23]/80') + '">Giải đấu</button>' +
             '</div>' +
           '</div>' +
           subContent
@@ -2348,9 +2348,11 @@
         if (!ev) return null;
         const rawStatus = ev.status || 'open';
         const status = rawStatus === 'active' ? 'open' : rawStatus;
+        const eventType = ev.eventType === 'minigame' ? 'minigame' : 'tournament';
         return {
           id: ev.id,
-          name: ev.name || 'Giải nội bộ G.D.C',
+          eventType: eventType,
+          name: ev.name || (eventType === 'minigame' ? 'Mini game G.D.C' : 'Giải nội bộ G.D.C'),
           date: ev.date || new Date().toISOString().slice(0, 10),
           timeSlot: ev.timeSlot || '',
           location: ev.location || '',
@@ -2366,6 +2368,104 @@
           champions: (ev.champions && typeof ev.champions === 'object') ? ev.champions : { first: '', second: '', third: '' },
           createdAt: ev.createdAt || new Date().toISOString()
         };
+      }
+
+      function getEventTypeLabel(eventType) {
+        return eventType === 'minigame' ? 'Mini game' : 'Giải nội bộ';
+      }
+
+      function getEventTypeBadge(eventType) {
+        if (eventType === 'minigame') {
+          return '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200/80 shrink-0">🎯 Mini game</span>';
+        }
+        return '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0B4A23]/10 text-[#0B4A23] border border-[#0B4A23]/15 shrink-0">🏆 Giải nội bộ</span>';
+      }
+
+      function getUpcomingClubEvents() {
+        return state.clubEvents
+          .map(normalizeEvent)
+          .filter(function (ev) { return ev && (ev.status === 'open' || ev.status === 'ongoing'); })
+          .sort(function (a, b) {
+            if (a.status !== b.status) return a.status === 'open' ? -1 : 1;
+            const da = String(a.date || '');
+            const db = String(b.date || '');
+            if (da !== db) return da.localeCompare(db);
+            return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+          });
+      }
+
+      function renderHomeUpcomingTicker(user) {
+        const upcoming = getUpcomingClubEvents();
+        if (upcoming.length === 0) return '';
+        const top = upcoming[0];
+        const isJoined = user.role === 'member' && top.participants.indexOf(user.id) !== -1;
+        const pCount = top.participants.length;
+        const moreCount = upcoming.length - 1;
+        return (
+          '<button type="button" data-goto-event="' + top.id + '" class="w-full text-left mb-3.5 p-3 rounded-2xl bg-gradient-to-r from-[#0B4A23] to-[#1D6B36] text-[#F5F0DC] shadow-md border border-[#94C93D]/50 flex items-center justify-between gap-2.5 active:scale-[0.99] transition-transform">' +
+            '<div class="flex items-center gap-2.5 min-w-0">' +
+              '<div class="w-9 h-9 rounded-xl bg-[#94C93D] text-[#073317] flex items-center justify-center shrink-0 shadow-sm">' +
+                '<i data-lucide="' + (top.eventType === 'minigame' ? 'sparkles' : 'trophy') + '" class="w-4.5 h-4.5"></i>' +
+              '</div>' +
+              '<div class="min-w-0">' +
+                '<div class="flex items-center gap-1.5 flex-wrap">' +
+                  '<span class="px-1.5 py-0.5 rounded-md bg-[#94C93D]/25 text-[#94C93D] text-[9px] font-extrabold uppercase tracking-wide">' +
+                    (top.status === 'ongoing' ? 'Đang diễn ra' : 'Sắp diễn ra') + ' • ' + getEventTypeLabel(top.eventType) +
+                  '</span>' +
+                  (isJoined ? '<span class="px-1.5 py-0.5 rounded-md bg-white/20 text-white text-[9px] font-bold">✓ Đã ĐK</span>' : '') +
+                  (moreCount > 0 ? '<span class="text-[9px] text-[#F5F0DC]/75 font-semibold">+' + moreCount + ' giải khác</span>' : '') +
+                '</div>' +
+                '<div class="text-xs font-extrabold text-white truncate mt-0.5">' + escapeHtml(top.name) + '</div>' +
+                '<div class="text-[10px] text-[#F5F0DC]/85 truncate">' +
+                  formatDateOnly(top.date) + (top.timeSlot ? ' • ' + escapeHtml(top.timeSlot) : '') + ' • ' + pCount + (top.maxPlayers > 0 ? '/' + top.maxPlayers : '') + ' VĐV' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<span class="px-2.5 py-1.5 rounded-xl bg-[#94C93D] text-[#073317] text-[10px] font-extrabold shrink-0 whitespace-nowrap">' +
+              (top.status === 'open' && !isJoined ? 'Xem & ĐK →' : 'Chi tiết →') +
+            '</span>' +
+          '</button>'
+        );
+      }
+
+      function renderHomeEventAnnouncements(user) {
+        const upcoming = getUpcomingClubEvents();
+        if (upcoming.length === 0) return '';
+        return upcoming.map(function (ev) {
+          const pCount = ev.participants.length;
+          const isJoined = user.role === 'member' && ev.participants.indexOf(user.id) !== -1;
+          const isFull = ev.maxPlayers > 0 && pCount >= ev.maxPlayers;
+          return (
+            '<div class="p-3.5 rounded-2xl bg-gradient-to-br from-[#F7FBEA] via-white to-[#FFFDF5] border-2 border-[#94C93D]/60 shadow-sm space-y-2">' +
+              '<button type="button" data-goto-event="' + ev.id + '" class="w-full text-left block">' +
+                '<div class="flex items-center justify-between gap-2 mb-1">' +
+                  '<div class="flex items-center gap-1.5 flex-wrap">' +
+                    getEventTypeBadge(ev.eventType) +
+                    getEventStatusBadge(ev.status) +
+                    '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#94C93D]/25 text-[#0B4A23]">x2 điểm</span>' +
+                  '</div>' +
+                  '<span class="text-[11px] font-extrabold text-[#0B4A23] shrink-0">Xem chi tiết →</span>' +
+                '</div>' +
+                '<div class="text-sm font-extrabold text-[#073317] leading-snug">' + escapeHtml(ev.name) + '</div>' +
+                '<div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-600">' +
+                  '<span class="inline-flex items-center gap-1 font-semibold text-[#0B4A23]"><i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i>' + formatDateOnly(ev.date) + (ev.timeSlot ? ' • ' + escapeHtml(ev.timeSlot) : '') + '</span>' +
+                  '<span class="inline-flex items-center gap-1"><i data-lucide="users" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i>' + pCount + (ev.maxPlayers > 0 ? '/' + ev.maxPlayers : '') + ' VĐV</span>' +
+                  (ev.location ? '<span class="inline-flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i>' + escapeHtml(ev.location) + '</span>' : '') +
+                '</div>' +
+                (ev.prizePool ? '<div class="mt-1.5 text-[11px] text-amber-800 bg-amber-50/90 border border-amber-200/70 rounded-xl px-2.5 py-1 flex items-center gap-1.5"><i data-lucide="award" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i><span class="truncate"><strong>Giải thưởng:</strong> ' + escapeHtml(ev.prizePool) + '</span></div>' : '') +
+              '</button>' +
+              '<div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E5E0CE]/80">' +
+                '<span class="text-[11px] text-gray-500 font-medium">' + getEventFormatLabel(ev.format) + (ev.entryFee > 0 ? ' • ' + formatVND(ev.entryFee) : ' • Miễn phí') + '</span>' +
+                '<div class="flex items-center gap-1.5 shrink-0">' +
+                  '<button type="button" data-goto-event="' + ev.id + '" class="px-2.5 py-1.5 rounded-xl bg-[#F5F0DC] text-[#0B4A23] text-[11px] font-bold">Mở giải</button>' +
+                  (user.role === 'member' && ev.status === 'open'
+                    ? '<button type="button" data-toggle-event-reg="' + ev.id + '" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ' + (isJoined ? 'bg-red-50 text-red-700 border border-red-200' : (isFull ? 'bg-gray-100 text-gray-400' : 'bg-[#0B4A23] text-white')) + '">' + (isJoined ? 'Hủy ĐK' : (isFull ? 'Đã đủ VĐV' : 'Đăng ký ngay')) + '</button>'
+                    : (isJoined ? '<span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-[#0B4A23] text-[10px] font-bold">✓ Đã tham gia</span>' : '')) +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
       }
 
       function getEventStatusBadge(status) {
@@ -2502,6 +2602,7 @@
                         '<div class="flex items-start justify-between gap-2">' +
                           '<button type="button" data-open-event="' + ev.id + '" class="text-left min-w-0 flex-1">' +
                             '<div class="flex items-center gap-1.5 flex-wrap mb-1">' +
+                              getEventTypeBadge(ev.eventType) +
                               getEventStatusBadge(ev.status) +
                               '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#94C93D]/25 text-[#0B4A23]">x2 điểm</span>' +
                               '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F5F0DC] text-[#073317]">' + getEventFormatLabel(ev.format) + '</span>' +
@@ -2746,6 +2847,7 @@
         const existingRaw = eventId ? state.clubEvents.find(function (x) { return x.id === eventId; }) : null;
         const ev = existingRaw ? normalizeEvent(existingRaw) : {
           id: '',
+          eventType: 'tournament',
           name: '',
           date: new Date().toISOString().slice(0, 10),
           timeSlot: '17:00 - 21:00',
@@ -2765,7 +2867,14 @@
             '</div>' +
             '<form id="form-event-editor" class="space-y-3">' +
               '<div>' +
-                '<label class="block text-[11px] font-semibold text-[#073317] mb-1">Tên giải đấu *</label>' +
+                '<label class="block text-[11px] font-semibold text-[#073317] mb-1">Loại sự kiện</label>' +
+                '<select id="ev-ed-type" class="input-gdc text-xs font-semibold">' +
+                  '<option value="tournament"' + (ev.eventType !== 'minigame' ? ' selected' : '') + '>🏆 Giải nội bộ</option>' +
+                  '<option value="minigame"' + (ev.eventType === 'minigame' ? ' selected' : '') + '>🎯 Mini game</option>' +
+                '</select>' +
+              '</div>' +
+              '<div>' +
+                '<label class="block text-[11px] font-semibold text-[#073317] mb-1">Tên giải đấu / Mini game *</label>' +
                 '<input type="text" id="ev-ed-name" class="input-gdc text-xs" placeholder="VD: G.D.C Mini Cup Tháng 12" value="' + escapeHtml(ev.name) + '" required />' +
               '</div>' +
               '<div class="grid grid-cols-2 gap-2">' +
@@ -2829,6 +2938,7 @@
           const date = document.getElementById('ev-ed-date').value || new Date().toISOString().slice(0, 10);
           if (!name) return;
           const payload = {
+            eventType: (document.getElementById('ev-ed-type') && document.getElementById('ev-ed-type').value === 'minigame') ? 'minigame' : 'tournament',
             name: name,
             date: date,
             timeSlot: (document.getElementById('ev-ed-time').value || '').trim(),
@@ -3701,9 +3811,8 @@
         const p = user.profile;
         const st = statsMap[user.id] || { rating: 3.0, totalPoints: 0, wins: 0, losses: 0, matches: 0, winRate: 0, badges: [] };
 
-        const announcementsHtml = state.announcements.length === 0
-          ? '<div class="p-5 text-center rounded-2xl bg-white border border-[#E5E0CE] text-gray-400 text-xs">Chưa có thông báo mới từ Ban điều hành G.D.C.</div>'
-          : state.announcements.map(function (a) {
+        const upcomingEventsHtml = renderHomeEventAnnouncements(user);
+        const manualAnnouncementsHtml = state.announcements.map(function (a) {
               return (
                 '<div class="p-3.5 rounded-2xl bg-white border border-[#E5E0CE] shadow-sm">' +
                   '<div class="flex items-center justify-between gap-2 mb-1">' +
@@ -3716,9 +3825,13 @@
                 '</div>'
               );
             }).join('');
+        const announcementsHtml = (upcomingEventsHtml + manualAnnouncementsHtml)
+          ? (upcomingEventsHtml + manualAnnouncementsHtml)
+          : '<div class="p-5 text-center rounded-2xl bg-white border border-[#E5E0CE] text-gray-400 text-xs">Chưa có thông báo mới từ Ban điều hành G.D.C.</div>';
 
         return (
           renderProfileAlertBanner(user) +
+          renderHomeUpcomingTicker(user) +
 
           '<div class="brand-gradient court-pattern rounded-3xl p-5 text-[#F5F0DC] shadow-xl border border-[#94C93D]/40 mb-4">' +
             '<div class="flex items-center justify-between mb-3.5">' +
@@ -3878,7 +3991,7 @@
                   return '<div class="bg-white rounded-3xl border border-[#E5E0CE] p-4 shadow-sm flex items-center justify-between gap-3">' +
                     '<div class="flex items-center gap-3 min-w-0">' +
                       '<div class="w-11 h-11 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0 relative"><i data-lucide="bell" class="w-5 h-5"></i><span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-red-600 border-2 border-white"></span></div>' +
-                      '<div class="min-w-0"><div class="text-sm font-bold text-[#073317] truncate">Chấm đỏ & Thông báo trên icon</div><div class="text-[11px] text-gray-500">' + escapeHtml(ni.subText) + '</div></div>' +
+                      '<div class="min-w-0"><div class="text-sm font-bold text-[#073317] leading-snug">Chấm đỏ & Thông báo trên icon</div><div class="text-[11px] text-gray-500">' + escapeHtml(ni.subText) + '</div></div>' +
                     '</div>' +
                     '<button type="button" data-enable-badge-notif class="px-3 py-2 rounded-xl bg-[#0B4A23] text-white text-xs font-bold shrink-0">' + escapeHtml(ni.btnLabel) + '</button>' +
                   '</div>';
@@ -4023,6 +4136,22 @@
             ui.selectedEventId = btn.getAttribute('data-open-event');
             ui.eventDetailTab = 'overview';
             render();
+          });
+        });
+        document.querySelectorAll('[data-goto-event]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const eid = btn.getAttribute('data-goto-event');
+            if (!eid) return;
+            if (currentUser.role === 'admin') {
+              ui.adminTab = 'matches';
+            } else {
+              ui.memberTab = 'matches';
+            }
+            ui.matchSubTab = 'events';
+            ui.selectedEventId = eid;
+            ui.eventDetailTab = 'overview';
+            render();
+            try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
           });
         });
         const evBackBtn = document.getElementById('btn-event-back');
@@ -4717,7 +4846,7 @@
                     '<i data-lucide="bell" class="w-5 h-5"></i>' +
                     '<span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-red-600 border-2 border-white"></span>' +
                   '</div>' +
-                  '<div class="min-w-0"><div class="text-sm font-bold text-[#073317] truncate">Huy hiệu chấm đỏ & Thông báo</div><div class="text-[11px] text-gray-500">' + escapeHtml(ni.subText) + '</div></div>' +
+                  '<div class="min-w-0"><div class="text-sm font-bold text-[#073317] leading-snug">Huy hiệu chấm đỏ & Thông báo</div><div class="text-[11px] text-gray-500">' + escapeHtml(ni.subText) + '</div></div>' +
                 '</div>' +
                 '<button type="button" data-enable-badge-notif class="px-3 py-2 rounded-xl bg-[#0B4A23] text-white text-xs font-bold shrink-0">' + escapeHtml(ni.btnLabel) + '</button>' +
               '</div>';
