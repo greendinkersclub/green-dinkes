@@ -2402,13 +2402,10 @@
         return new Date(y, mo, d, hh, mm, 0, 0).getTime();
       }
 
-      function getEventCountdownBadge(ev) {
-        const dateStr = String((ev && ev.date) || '').trim();
-        const mDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
-        if (!mDate) return '';
+      function getCountdownBadgeByDayStart(evDayStart) {
+        if (evDayStart === null || evDayStart === undefined || isNaN(evDayStart)) return '';
         const now = new Date();
         const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-        const evDayStart = new Date(parseInt(mDate[1], 10), parseInt(mDate[2], 10) - 1, parseInt(mDate[3], 10)).getTime();
         const diffDays = Math.round((evDayStart - todayStart) / 86400000);
         if (diffDays === 0) {
           return '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-100 text-red-700 shrink-0">Hôm nay</span>';
@@ -2420,6 +2417,162 @@
           return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#0B4A23] border border-emerald-200/80 shrink-0">Còn ' + diffDays + ' ngày</span>';
         }
         return '';
+      }
+
+      function getEventCountdownBadge(ev) {
+        const dateStr = String((ev && ev.date) || '').trim();
+        const mDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+        if (!mDate) return '';
+        const evDayStart = new Date(parseInt(mDate[1], 10), parseInt(mDate[2], 10) - 1, parseInt(mDate[3], 10)).getTime();
+        return getCountdownBadgeByDayStart(evDayStart);
+      }
+
+      function parseAnnouncementScheduleInfo(a) {
+        if (!a) return null;
+        let y = null, mo = null, d = null;
+        const isoDate = String(a.eventDate || '').trim();
+        const mIso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+        const sched = String(a.schedule || '').trim();
+        if (mIso) {
+          y = parseInt(mIso[1], 10);
+          mo = parseInt(mIso[2], 10) - 1;
+          d = parseInt(mIso[3], 10);
+        } else if (sched) {
+          const mDMY = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(sched);
+          const mYMD = /(\d{4})-(\d{2})-(\d{2})/.exec(sched);
+          if (mDMY) {
+            d = parseInt(mDMY[1], 10);
+            mo = parseInt(mDMY[2], 10) - 1;
+            y = parseInt(mDMY[3], 10);
+          } else if (mYMD) {
+            y = parseInt(mYMD[1], 10);
+            mo = parseInt(mYMD[2], 10) - 1;
+            d = parseInt(mYMD[3], 10);
+          }
+        }
+        if (y === null || mo === null || d === null) return null;
+        let hh = 23, mm = 59;
+        const timeSrc = String(a.eventTimeStart || '').trim() || (sched.indexOf('•') !== -1 ? sched.split('•').slice(1).join(' ') : sched.replace(/\d{1,2}\/\d{1,2}\/\d{4}/g, '').replace(/\d{4}-\d{2}-\d{2}/g, ''));
+        const mTime = /(\d{1,2})\s*[:hH]\s*(\d{1,2})?/.exec(timeSrc);
+        if (mTime) {
+          const parsedH = parseInt(mTime[1], 10);
+          const parsedM = mTime[2] ? parseInt(mTime[2], 10) : 0;
+          if (!isNaN(parsedH) && parsedH >= 0 && parsedH <= 23) {
+            hh = parsedH;
+            mm = (!isNaN(parsedM) && parsedM >= 0 && parsedM <= 59) ? parsedM : 0;
+          }
+        }
+        return {
+          ts: new Date(y, mo, d, hh, mm, 0, 0).getTime(),
+          dayStart: new Date(y, mo, d, 0, 0, 0, 0).getTime()
+        };
+      }
+
+      function renderSingleHomeEventCard(ev, user) {
+        const pCount = ev.participants.length;
+        const isJoined = user.role === 'member' && ev.participants.indexOf(user.id) !== -1;
+        const isFull = ev.maxPlayers > 0 && pCount >= ev.maxPlayers;
+        return (
+          '<div class="p-3.5 rounded-2xl bg-gradient-to-br from-[#F7FBEA] via-white to-[#FFFDF5] border-2 border-[#94C93D]/60 shadow-sm space-y-2">' +
+            '<button type="button" data-goto-event="' + ev.id + '" class="w-full text-left block">' +
+              '<div class="flex items-center justify-between gap-2 mb-1">' +
+                '<div class="flex items-center gap-1.5 flex-wrap">' +
+                  getEventTypeBadge(ev.eventType) +
+                  getEventCountdownBadge(ev) +
+                  getEventStatusBadge(ev.status) +
+                  '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#94C93D]/25 text-[#0B4A23]">x2 điểm</span>' +
+                '</div>' +
+                '<span class="text-[11px] font-extrabold text-[#0B4A23] shrink-0">Xem chi tiết →</span>' +
+              '</div>' +
+              '<div class="text-sm font-extrabold text-[#073317] leading-snug">' + escapeHtml(ev.name) + '</div>' +
+              '<div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-600">' +
+                '<span class="inline-flex items-center gap-1 font-semibold text-[#0B4A23]"><i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i>' + formatDateOnly(ev.date) + (ev.timeSlot ? ' • ' + escapeHtml(ev.timeSlot) : '') + '</span>' +
+                '<span class="inline-flex items-center gap-1"><i data-lucide="users" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i>' + pCount + (ev.maxPlayers > 0 ? '/' + ev.maxPlayers : '') + ' VĐV</span>' +
+                (ev.location ? '<span class="inline-flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i>' + escapeHtml(ev.location) + '</span>' : '') +
+              '</div>' +
+              (ev.prizePool ? '<div class="mt-1.5 text-[11px] text-amber-800 bg-amber-50/90 border border-amber-200/70 rounded-xl px-2.5 py-1 flex items-center gap-1.5"><i data-lucide="award" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i><span class="truncate"><strong>Giải thưởng:</strong> ' + escapeHtml(ev.prizePool) + '</span></div>' : '') +
+            '</button>' +
+            '<div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E5E0CE]/80">' +
+              '<span class="text-[11px] text-gray-500 font-medium">' + getEventFormatLabel(ev.format) + (ev.entryFee > 0 ? ' • ' + formatVND(ev.entryFee) : ' • Miễn phí') + '</span>' +
+              '<div class="flex items-center gap-1.5 shrink-0">' +
+                '<button type="button" data-goto-event="' + ev.id + '" class="px-2.5 py-1.5 rounded-xl bg-[#F5F0DC] text-[#0B4A23] text-[11px] font-bold">Mở giải</button>' +
+                (user.role === 'member' && ev.status === 'open'
+                  ? '<button type="button" data-toggle-event-reg="' + ev.id + '" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ' + (isJoined ? 'bg-red-50 text-red-700 border border-red-200' : (isFull ? 'bg-gray-100 text-gray-400' : 'bg-[#0B4A23] text-white')) + '">' + (isJoined ? 'Hủy ĐK' : (isFull ? 'Đã đủ VĐV' : 'Đăng ký ngay')) + '</button>'
+                  : (isJoined ? '<span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-[#0B4A23] text-[10px] font-bold">✓ Đã tham gia</span>' : '')) +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function renderSingleAnnouncementCard(a, schedInfo) {
+        const countdownHtml = schedInfo ? getCountdownBadgeByDayStart(schedInfo.dayStart) : '';
+        return (
+          '<div class="p-3.5 rounded-2xl bg-white border border-[#E5E0CE] shadow-sm">' +
+            '<div class="flex items-center justify-between gap-2 mb-1">' +
+              '<div class="flex items-center gap-1.5 flex-wrap min-w-0">' +
+                '<span class="text-xs font-bold text-[#0B4A23]">' + escapeHtml(a.title) + '</span>' +
+                countdownHtml +
+              '</div>' +
+              '<span class="text-[10px] text-gray-400 shrink-0">' + formatDateTime(a.createdAt) + '</span>' +
+            '</div>' +
+            (a.schedule ? '<div class="text-[11px] font-semibold text-[#0B4A23] mb-1 flex items-center gap-1.5"><i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i><span>' + escapeHtml(a.schedule) + '</span></div>' : '') +
+            (a.location ? '<div class="text-[11px] font-semibold text-[#246A34] mb-1.5 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i><span>' + escapeHtml(a.location) + '</span></div>' : '') +
+            '<p class="text-xs text-gray-600 leading-relaxed whitespace-pre-line">' + escapeHtml(a.content) + '</p>' +
+          '</div>'
+        );
+      }
+
+      function renderUnifiedHomeAnnouncements(user) {
+        const now = new Date();
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const feed = [];
+
+        getUpcomingClubEvents().forEach(function (ev) {
+          const ts = getEventStartTimestamp(ev);
+          const isUpcoming = (ts !== Number.MAX_SAFE_INTEGER && ts >= todayStart) || ev.status === 'ongoing';
+          feed.push({
+            kind: 'event',
+            ev: ev,
+            ts: ts,
+            priority: isUpcoming ? 0 : 2,
+            createdAt: ev.createdAt || ''
+          });
+        });
+
+        state.announcements.forEach(function (a) {
+          const info = parseAnnouncementScheduleInfo(a);
+          const ts = info ? info.ts : null;
+          const priority = ts === null ? 1 : (ts >= todayStart ? 0 : 2);
+          feed.push({
+            kind: 'announcement',
+            ann: a,
+            schedInfo: info,
+            ts: ts,
+            priority: priority,
+            createdAt: a.createdAt || ''
+          });
+        });
+
+        if (feed.length === 0) {
+          return '<div class="p-5 text-center rounded-2xl bg-white border border-[#E5E0CE] text-gray-400 text-xs">Chưa có thông báo mới từ Ban điều hành G.D.C.</div>';
+        }
+
+        feed.sort(function (a, b) {
+          if (a.priority !== b.priority) return a.priority - b.priority;
+          if (a.priority === 0) {
+            if (a.ts !== b.ts) return a.ts - b.ts;
+          } else if (a.priority === 2) {
+            if (a.ts !== b.ts) return b.ts - a.ts;
+          }
+          return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+        });
+
+        return feed.map(function (item) {
+          return item.kind === 'event'
+            ? renderSingleHomeEventCard(item.ev, user)
+            : renderSingleAnnouncementCard(item.ann, item.schedInfo);
+        }).join('');
       }
 
       function getUpcomingClubEvents() {
@@ -3828,23 +3981,7 @@
         const p = user.profile;
         const st = statsMap[user.id] || { rating: 3.0, totalPoints: 0, wins: 0, losses: 0, matches: 0, winRate: 0, badges: [] };
 
-        const upcomingEventsHtml = renderHomeEventAnnouncements(user);
-        const manualAnnouncementsHtml = state.announcements.map(function (a) {
-              return (
-                '<div class="p-3.5 rounded-2xl bg-white border border-[#E5E0CE] shadow-sm">' +
-                  '<div class="flex items-center justify-between gap-2 mb-1">' +
-                    '<span class="text-xs font-bold text-[#0B4A23]">' + escapeHtml(a.title) + '</span>' +
-                    '<span class="text-[10px] text-gray-400 shrink-0">' + formatDateTime(a.createdAt) + '</span>' +
-                  '</div>' +
-                  (a.schedule ? '<div class="text-[11px] font-semibold text-[#0B4A23] mb-1 flex items-center gap-1.5"><i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i><span>' + escapeHtml(a.schedule) + '</span></div>' : '') +
-                  (a.location ? '<div class="text-[11px] font-semibold text-[#246A34] mb-1.5 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#55962B] shrink-0"></i><span>' + escapeHtml(a.location) + '</span></div>' : '') +
-                  '<p class="text-xs text-gray-600 leading-relaxed whitespace-pre-line">' + escapeHtml(a.content) + '</p>' +
-                '</div>'
-              );
-            }).join('');
-        const announcementsHtml = (upcomingEventsHtml + manualAnnouncementsHtml)
-          ? (upcomingEventsHtml + manualAnnouncementsHtml)
-          : '<div class="p-5 text-center rounded-2xl bg-white border border-[#E5E0CE] text-gray-400 text-xs">Chưa có thông báo mới từ Ban điều hành G.D.C.</div>';
+        const announcementsHtml = renderUnifiedHomeAnnouncements(user);
 
         return (
           renderProfileAlertBanner(user) +
@@ -5384,6 +5521,8 @@
               id: 'ann_' + Date.now(),
               title: title,
               schedule: schedule,
+              eventDate: dVal || '',
+              eventTimeStart: sVal || '',
               location: location,
               content: content,
               createdAt: new Date().toISOString()
