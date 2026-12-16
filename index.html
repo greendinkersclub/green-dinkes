@@ -248,11 +248,57 @@
       touch-action: pan-y;
       will-change: transform;
     }
+
+    #app.bday-blur-bg {
+      filter: blur(5px) brightness(0.88);
+      transform: scale(1.01);
+      transition: filter 0.35s ease, transform 0.35s ease;
+      pointer-events: none;
+      user-select: none;
+    }
+    .bday-overlay {
+      backdrop-filter: blur(7px);
+      -webkit-backdrop-filter: blur(7px);
+      background: radial-gradient(circle at 50% 35%, rgba(11, 74, 35, 0.48), rgba(7, 35, 18, 0.72));
+      animation: bdayFadeIn 0.4s ease both;
+    }
+    .bday-card {
+      animation: bdayCardPop 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 215, 0, 0.42), 0 0 36px rgba(148, 201, 61, 0.25);
+    }
+    .bday-title-shimmer {
+      background: linear-gradient(90deg, #FFE885 0%, #FFFFFF 35%, #94C93D 65%, #FFE885 100%);
+      background-size: 220% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: bdayShimmer 3.2s linear infinite;
+    }
+    .bday-float {
+      animation: bdayFloat 2.8s ease-in-out infinite;
+    }
+    @keyframes bdayFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes bdayCardPop {
+      from { opacity: 0; transform: translateY(24px) scale(0.92); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes bdayShimmer {
+      0% { background-position: 0% center; }
+      100% { background-position: 220% center; }
+    }
+    @keyframes bdayFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
   </style>
 </head>
 <body>
   <div id="app" class="app-shell"></div>
   <div id="modal-root"></div>
+  <div id="birthday-root"></div>
   <div id="toast-root" class="fixed top-3 left-0 right-0 mx-auto z-50 w-full max-w-[480px] px-3 pointer-events-none flex flex-col gap-2"></div>
 
   <script>
@@ -2223,6 +2269,12 @@
       }
 
       function logoutUser() {
+        closeBirthdayCelebration();
+        try {
+          Object.keys(sessionStorage).forEach(function (k) {
+            if (k.indexOf('gdc_bday_shown_') === 0) sessionStorage.removeItem(k);
+          });
+        } catch (e) {}
         state.session.userId = null;
         ui.profileDraftAvatar = null;
         saveState();
@@ -4013,6 +4065,7 @@
 
         return (
           renderProfileAlertBanner(user) +
+          renderTodayBirthdayBanner(user) +
 
           '<div class="brand-gradient court-pattern rounded-3xl p-5 text-[#F5F0DC] shadow-xl border border-[#94C93D]/40 mb-4">' +
             '<div class="flex items-center justify-between mb-3.5">' +
@@ -4240,6 +4293,11 @@
       }
 
       function bindSharedInteractiveEvents(currentUser, statsMap) {
+        document.querySelectorAll('[data-open-birthday-card]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            openBirthdayCelebration(currentUser, true);
+          });
+        });
         document.querySelectorAll('[data-view-member-profile]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             const uid = btn.getAttribute('data-view-member-profile');
@@ -5811,13 +5869,449 @@
         }
       }
 
+      let birthdayFireworksRaf = null;
+      let birthdayFireworksResize = null;
+      let birthdayAudioCtx = null;
+      let birthdayMusicTimers = [];
+      let birthdayMusicPlaying = false;
+      let birthdayMusicUnlockHandler = null;
+
+      function stopBirthdayMusic() {
+        birthdayMusicPlaying = false;
+        birthdayMusicTimers.forEach(function (t) { clearTimeout(t); });
+        birthdayMusicTimers = [];
+        if (birthdayMusicUnlockHandler) {
+          document.removeEventListener('pointerdown', birthdayMusicUnlockHandler, true);
+          document.removeEventListener('touchstart', birthdayMusicUnlockHandler, true);
+          birthdayMusicUnlockHandler = null;
+        }
+        if (birthdayAudioCtx) {
+          try { birthdayAudioCtx.close(); } catch (e) {}
+          birthdayAudioCtx = null;
+        }
+        updateBirthdaySoundButton();
+      }
+
+      function updateBirthdaySoundButton(needsTap) {
+        const btn = document.getElementById('btn-bday-sound');
+        if (!btn) return;
+        if (birthdayMusicPlaying) {
+          btn.innerHTML = '🔊 <span>Nhạc: Bật</span>';
+          btn.className = 'absolute top-3.5 left-3.5 px-2.5 h-8 rounded-full bg-[#94C93D]/25 border border-[#94C93D]/60 text-[#F5F0DC] text-[10px] font-bold flex items-center gap-1';
+        } else if (needsTap) {
+          btn.innerHTML = '🔇 <span>Chạm bật nhạc</span>';
+          btn.className = 'absolute top-3.5 left-3.5 px-2.5 h-8 rounded-full bg-amber-400/25 border border-amber-300/70 text-amber-100 text-[10px] font-bold flex items-center gap-1 animate-pulse';
+        } else {
+          btn.innerHTML = '🔇 <span>Nhạc: Tắt</span>';
+          btn.className = 'absolute top-3.5 left-3.5 px-2.5 h-8 rounded-full bg-white/15 border border-white/25 text-white/80 text-[10px] font-bold flex items-center gap-1';
+        }
+      }
+
+      function playBirthdayMelodyCycle(ctx) {
+        if (!birthdayMusicPlaying || !ctx || ctx.state === 'closed') return;
+        // Classic "Happy Birthday to You" in C major (freq in Hz, duration in beats)
+        const beat = 0.34;
+        const notes = [
+          [392.00, 0.75], [392.00, 0.25], [440.00, 1.0], [392.00, 1.0], [523.25, 1.0], [493.88, 2.0],
+          [392.00, 0.75], [392.00, 0.25], [440.00, 1.0], [392.00, 1.0], [587.33, 1.0], [523.25, 2.0],
+          [392.00, 0.75], [392.00, 0.25], [783.99, 1.0], [659.25, 1.0], [523.25, 1.0], [493.88, 1.0], [440.00, 1.5],
+          [698.46, 0.75], [698.46, 0.25], [659.25, 1.0], [523.25, 1.0], [587.33, 1.0], [523.25, 2.2]
+        ];
+        const chords = [
+          { at: 2, freqs: [261.63, 329.63] },
+          { at: 5, freqs: [196.00, 293.66] },
+          { at: 11, freqs: [261.63, 329.63] },
+          { at: 15, freqs: [261.63, 329.63] },
+          { at: 18, freqs: [174.61, 261.63] },
+          { at: 21, freqs: [261.63, 329.63] },
+          { at: 23, freqs: [196.00, 293.66] },
+          { at: 24, freqs: [261.63, 329.63, 392.00] }
+        ];
+        const chordMap = {};
+        chords.forEach(function (c) { chordMap[c.at] = c.freqs; });
+
+        let t = ctx.currentTime + 0.06;
+        let totalDur = 0.06;
+
+        notes.forEach(function (n, idx) {
+          const freq = n[0];
+          const dur = n[1] * beat;
+
+          // Warm music-box chime (triangle + soft sine harmonic)
+          const osc = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t);
+          osc2.type = 'sine';
+          osc2.frequency.setValueAtTime(freq * 2, t);
+
+          const g2 = ctx.createGain();
+          g2.gain.setValueAtTime(0.18, t);
+
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.18, dur * 1.15));
+
+          osc.connect(gain);
+          osc2.connect(g2);
+          g2.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start(t);
+          osc2.start(t);
+          osc.stop(t + Math.max(0.2, dur * 1.2));
+          osc2.stop(t + Math.max(0.2, dur * 1.2));
+
+          // Soft accompaniment chord
+          if (chordMap[idx]) {
+            chordMap[idx].forEach(function (cf) {
+              const co = ctx.createOscillator();
+              const cg = ctx.createGain();
+              co.type = 'sine';
+              co.frequency.setValueAtTime(cf, t);
+              cg.gain.setValueAtTime(0.0001, t);
+              cg.gain.linearRampToValueAtTime(0.045, t + 0.04);
+              cg.gain.exponentialRampToValueAtTime(0.0008, t + dur * 1.6);
+              co.connect(cg);
+              cg.connect(ctx.destination);
+              co.start(t);
+              co.stop(t + dur * 1.65);
+            });
+          }
+
+          t += dur;
+          totalDur += dur;
+        });
+
+        // Loop gently after a short pause while birthday card remains open
+        const nextTimer = setTimeout(function () {
+          if (birthdayMusicPlaying && birthdayAudioCtx === ctx) {
+            playBirthdayMelodyCycle(ctx);
+          }
+        }, Math.round((totalDur + 0.9) * 1000));
+        birthdayMusicTimers.push(nextTimer);
+      }
+
+      function startBirthdayMusic() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        stopBirthdayMusic();
+        try {
+          const ctx = new AudioCtx();
+          birthdayAudioCtx = ctx;
+          const begin = function () {
+            if (birthdayAudioCtx !== ctx) return;
+            birthdayMusicPlaying = true;
+            updateBirthdaySoundButton(false);
+            playBirthdayMelodyCycle(ctx);
+          };
+          if (ctx.state === 'suspended') {
+            ctx.resume().then(function () {
+              if (ctx.state === 'running') {
+                begin();
+              } else {
+                updateBirthdaySoundButton(true);
+                birthdayMusicUnlockHandler = function () {
+                  if (birthdayAudioCtx === ctx && ctx.state === 'suspended') {
+                    ctx.resume().then(begin).catch(function () {});
+                  }
+                  if (birthdayMusicUnlockHandler) {
+                    document.removeEventListener('pointerdown', birthdayMusicUnlockHandler, true);
+                    document.removeEventListener('touchstart', birthdayMusicUnlockHandler, true);
+                    birthdayMusicUnlockHandler = null;
+                  }
+                };
+                document.addEventListener('pointerdown', birthdayMusicUnlockHandler, true);
+                document.addEventListener('touchstart', birthdayMusicUnlockHandler, true);
+              }
+            }).catch(function () {
+              updateBirthdaySoundButton(true);
+            });
+          } else {
+            begin();
+          }
+        } catch (e) {}
+      }
+
+      function extractDobMonthDay(dobStr) {
+        const s = String(dobStr || '').trim();
+        if (!s) return null;
+        const mIso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+        if (mIso) return { month: parseInt(mIso[2], 10), day: parseInt(mIso[3], 10) };
+        const mDmy = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})/.exec(s);
+        if (mDmy) return { month: parseInt(mDmy[2], 10), day: parseInt(mDmy[1], 10) };
+        return null;
+      }
+
+      function getTodayBirthdayMembers() {
+        const now = new Date();
+        const curM = now.getMonth() + 1;
+        const curD = now.getDate();
+        return state.users.filter(function (u) {
+          if (!u || u.role !== 'member' || u.status !== 'active') return false;
+          const md = extractDobMonthDay(u.profile && u.profile.dob);
+          return !!(md && md.month === curM && md.day === curD);
+        });
+      }
+
+      function renderTodayBirthdayBanner(user) {
+        const bdays = getTodayBirthdayMembers();
+        if (bdays.length === 0) return '';
+        const names = bdays.map(function (u) { return (u.profile && u.profile.fullName) || u.username; }).join(', ');
+        return (
+          '<button type="button" data-open-birthday-card class="w-full text-left mb-3.5 p-3 rounded-2xl bg-gradient-to-r from-amber-50 via-[#FFF9E6] to-[#F4FCE3] border-2 border-amber-300/80 shadow-sm flex items-center justify-between gap-2.5 active:scale-[0.99] transition-transform">' +
+            '<div class="flex items-center gap-2.5 min-w-0">' +
+              '<span class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-400 text-white text-lg flex items-center justify-center shrink-0 shadow-sm">🎂</span>' +
+              '<div class="min-w-0">' +
+                '<div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">Chúc mừng sinh nhật hôm nay</div>' +
+                '<div class="text-xs font-extrabold text-[#073317] leading-snug break-words">' + escapeHtml(names) + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<span class="px-2.5 py-1.5 rounded-xl bg-[#0B4A23] text-[#94C93D] text-[10px] font-extrabold shrink-0 whitespace-nowrap">Xem thiệp ✨</span>' +
+          '</button>'
+        );
+      }
+
+      function closeBirthdayCelebration() {
+        stopBirthdayMusic();
+        if (birthdayFireworksRaf) {
+          cancelAnimationFrame(birthdayFireworksRaf);
+          birthdayFireworksRaf = null;
+        }
+        if (birthdayFireworksResize) {
+          window.removeEventListener('resize', birthdayFireworksResize);
+          birthdayFireworksResize = null;
+        }
+        const root = document.getElementById('birthday-root');
+        if (root) root.innerHTML = '';
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.classList.remove('bday-blur-bg');
+      }
+
+      function startBirthdayFireworks(canvas) {
+        if (!canvas || !canvas.getContext) return;
+        const ctx = canvas.getContext('2d');
+        const colors = ['#FFD700', '#94C93D', '#FF6B6B', '#FFF5CC', '#38BDF8', '#F472B6', '#FBBF24'];
+        const rockets = [];
+        const particles = [];
+        let w = 0, h = 0, dpr = 1;
+        let lastLaunch = 0;
+
+        function resize() {
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          w = window.innerWidth;
+          h = window.innerHeight;
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+          canvas.style.width = w + 'px';
+          canvas.style.height = h + 'px';
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resize();
+        birthdayFireworksResize = resize;
+        window.addEventListener('resize', resize);
+
+        function spawnBurst(x, y, baseColor) {
+          const count = 34 + Math.floor(Math.random() * 18);
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.16;
+            const speed = 1.6 + Math.random() * 4.4;
+            particles.push({
+              x: x,
+              y: y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              alpha: 1,
+              decay: 0.012 + Math.random() * 0.014,
+              size: 1.8 + Math.random() * 2.4,
+              color: Math.random() < 0.7 ? baseColor : colors[Math.floor(Math.random() * colors.length)]
+            });
+          }
+        }
+
+        function launchRocket() {
+          const x = w * (0.14 + Math.random() * 0.72);
+          const targetY = h * (0.12 + Math.random() * 0.34);
+          rockets.push({
+            x: x,
+            y: h + 10,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: -(7.2 + Math.random() * 2.8),
+            targetY: targetY,
+            color: colors[Math.floor(Math.random() * colors.length)]
+          });
+        }
+
+        // Initial celebratory bursts immediately on open
+        spawnBurst(w * 0.28, h * 0.24, '#FFD700');
+        spawnBurst(w * 0.72, h * 0.22, '#94C93D');
+        setTimeout(function () {
+          if (birthdayFireworksRaf) spawnBurst(w * 0.5, h * 0.18, '#FF6B6B');
+        }, 320);
+
+        function tick(now) {
+          ctx.clearRect(0, 0, w, h);
+
+          if (now - lastLaunch > 520) {
+            launchRocket();
+            lastLaunch = now;
+          }
+
+          for (let i = rockets.length - 1; i >= 0; i--) {
+            const r = rockets[i];
+            r.x += r.vx;
+            r.y += r.vy;
+            r.vy += 0.08;
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, 2.4, 0, Math.PI * 2);
+            ctx.fillStyle = r.color;
+            ctx.fill();
+            if (r.y <= r.targetY || r.vy >= 0) {
+              spawnBurst(r.x, r.y, r.color);
+              rockets.splice(i, 1);
+            }
+          }
+
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vx *= 0.982;
+            p.vy = p.vy * 0.982 + 0.045;
+            p.alpha -= p.decay;
+            if (p.alpha <= 0) {
+              particles.splice(i, 1);
+              continue;
+            }
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          birthdayFireworksRaf = requestAnimationFrame(tick);
+        }
+        birthdayFireworksRaf = requestAnimationFrame(tick);
+      }
+
+      function openBirthdayCelebration(currentUser, forceOpen) {
+        const bdays = getTodayBirthdayMembers();
+        if (bdays.length === 0) return;
+
+        const todayKey = getLocalDateKey(new Date());
+        const seenKey = 'gdc_bday_shown_' + todayKey + '_' + (currentUser ? currentUser.id : 'guest');
+        if (!forceOpen) {
+          try {
+            if (sessionStorage.getItem(seenKey) === '1') return;
+            sessionStorage.setItem(seenKey, '1');
+          } catch (e) {}
+        }
+
+        const root = document.getElementById('birthday-root');
+        if (!root) return;
+        closeBirthdayCelebration();
+
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.classList.add('bday-blur-bg');
+
+        const isSelfBday = !!(currentUser && bdays.some(function (u) { return u.id === currentUser.id; }));
+        const now = new Date();
+        const dd = String(now.getDate()).padStart(2, '0');
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+
+        const peopleHtml = bdays.map(function (u) {
+          const fullName = (u.profile && u.profile.fullName) || u.username;
+          const nick = u.profile && u.profile.nickname ? '"' + u.profile.nickname + '"' : '';
+          return (
+            '<div class="flex flex-col items-center text-center">' +
+              '<div class="p-1 rounded-full bg-gradient-to-tr from-amber-300 via-yellow-200 to-[#94C93D] shadow-lg mb-2">' +
+                renderAvatar(u, bdays.length > 1 ? 'w-14 h-14 text-lg' : 'w-20 h-20 text-2xl') +
+              '</div>' +
+              '<div class="text-lg sm:text-xl font-extrabold text-white leading-snug break-words drop-shadow">' + escapeHtml(fullName) + '</div>' +
+              (nick ? '<div class="text-xs font-semibold text-[#94C93D] mt-0.5">' + escapeHtml(nick) + '</div>' : '') +
+            '</div>'
+          );
+        }).join('');
+
+        const namesInline = bdays.map(function (u) { return (u.profile && u.profile.fullName) || u.username; }).join(' & ');
+        const wishText = isSelfBday
+          ? 'Đại gia đình G.D.C chúc bạn bước sang tuổi mới tràn đầy sức khỏe, niềm vui, may mắn và thật nhiều pha dink đỉnh cao trên sân!'
+          : 'Cùng gửi những lời chúc tốt đẹp nhất tới ' + namesInline + ' nhân ngày sinh nhật ' + dd + '/' + mm + ' — chúc tuổi mới thật rực rỡ và luôn bùng nổ cùng G.D.C!';
+
+        root.innerHTML =
+          '<div id="bday-overlay" class="bday-overlay fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">' +
+            '<canvas id="bday-fireworks-canvas" class="fixed inset-0 w-full h-full pointer-events-none"></canvas>' +
+            '<div class="bday-card relative z-10 w-full max-w-[380px] rounded-[28px] overflow-hidden bg-gradient-to-b from-[#0D5A2A]/95 via-[#073317]/95 to-[#052410]/95 border border-amber-300/60 p-6 text-center text-[#F5F0DC]">' +
+              '<button type="button" id="btn-bday-sound" class="absolute top-3.5 left-3.5 px-2.5 h-8 rounded-full bg-[#94C93D]/25 border border-[#94C93D]/60 text-[#F5F0DC] text-[10px] font-bold flex items-center gap-1">🔊 <span>Nhạc: Bật</span></button>' +
+              '<button type="button" id="btn-close-bday-x" aria-label="Đóng thiệp" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>' +
+
+              '<div class="flex items-center justify-center gap-2 mb-3">' +
+                '<img src="' + CLUB_LOGO_URL + '" alt="G.D.C" class="w-8 h-8 rounded-full bg-white p-0.5 shadow" />' +
+                '<span class="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[10px] font-extrabold tracking-widest uppercase">G.D.C • ' + dd + '/' + mm + '</span>' +
+              '</div>' +
+
+              '<div class="bday-float text-4xl mb-1.5 select-none">🎂✨</div>' +
+              '<div class="bday-title-shimmer text-2xl sm:text-[26px] font-black tracking-wide uppercase leading-tight mb-4">Chúc Mừng Sinh Nhật</div>' +
+
+              '<div class="' + (bdays.length > 1 ? 'grid grid-cols-2 gap-3 mb-4' : 'mb-4') + '">' +
+                peopleHtml +
+              '</div>' +
+
+              '<p class="text-xs sm:text-[13px] text-[#F5F0DC]/90 leading-relaxed bg-white/10 rounded-2xl px-3.5 py-3 border border-white/10 mb-5">' +
+                escapeHtml(wishText) +
+              '</p>' +
+
+              '<button type="button" id="btn-close-bday-main" class="w-full py-3 rounded-2xl bg-gradient-to-r from-[#94C93D] via-[#B4E356] to-[#FFD700] text-[#073317] font-extrabold text-sm shadow-lg active:scale-[0.98] transition-transform">' +
+                (isSelfBday ? 'Cảm ơn G.D.C 🎉' : 'Gửi lời chúc & Vào trang chủ 🎉') +
+              '</button>' +
+            '</div>' +
+          '</div>';
+
+        refreshIcons();
+        const canvas = document.getElementById('bday-fireworks-canvas');
+        startBirthdayFireworks(canvas);
+        startBirthdayMusic();
+        const soundBtn = document.getElementById('btn-bday-sound');
+        if (soundBtn) {
+          soundBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (birthdayMusicPlaying) {
+              stopBirthdayMusic();
+            } else {
+              startBirthdayMusic();
+            }
+          });
+        }
+
+        const overlay = document.getElementById('bday-overlay');
+        if (overlay) {
+          overlay.addEventListener('click', function (e) {
+            if (e.target === overlay) closeBirthdayCelebration();
+          });
+        }
+        const closeX = document.getElementById('btn-close-bday-x');
+        if (closeX) closeX.addEventListener('click', closeBirthdayCelebration);
+        const closeMain = document.getElementById('btn-close-bday-main');
+        if (closeMain) closeMain.addEventListener('click', closeBirthdayCelebration);
+      }
+
+      function maybeShowBirthdayOnHome(user) {
+        if (!user) return;
+        const onHome = (user.role === 'member' && ui.memberTab === 'home') || (user.role === 'admin' && ui.adminTab === 'dashboard');
+        if (!onHome) return;
+        openBirthdayCelebration(user, false);
+      }
+
       function render() {
         const user = getCurrentUser();
-        if (!user) { renderAuthScreen(); updateAppIconBadge(); return; }
-        if (user.role === 'member' && user.mustChangePassword) { renderFirstPasswordChange(user); updateAppIconBadge(); return; }
-        if (user.role === 'admin') { renderAdminApp(user); updateAppIconBadge(); return; }
+        if (!user) { closeBirthdayCelebration(); renderAuthScreen(); updateAppIconBadge(); return; }
+        if (user.role === 'member' && user.mustChangePassword) { closeBirthdayCelebration(); renderFirstPasswordChange(user); updateAppIconBadge(); return; }
+        if (user.role === 'admin') { renderAdminApp(user); updateAppIconBadge(); maybeShowBirthdayOnHome(user); return; }
         renderMemberApp(user);
         updateAppIconBadge();
+        maybeShowBirthdayOnHome(user);
       }
 
       function setupMobileKeyboardAvoidance() {
