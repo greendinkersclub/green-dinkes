@@ -293,6 +293,41 @@
       0%, 100% { transform: translateY(0); }
       50% { transform: translateY(-5px); }
     }
+    .event-spotlight-card {
+      position: relative;
+      overflow: hidden;
+      animation: eventSpotlightPulse 2.4s ease-in-out infinite;
+    }
+    .event-spotlight-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.22) 50%, transparent 75%);
+      transform: translateX(-120%);
+      animation: eventShineSweep 3.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .event-bell-swing {
+      display: inline-flex;
+      transform-origin: top center;
+      animation: eventBellSwing 1.8s ease-in-out infinite;
+    }
+    @keyframes eventSpotlightPulse {
+      0%, 100% { box-shadow: 0 8px 24px rgba(11, 74, 35, 0.22), 0 0 0 2px rgba(148, 201, 61, 0.75); }
+      50% { box-shadow: 0 12px 32px rgba(245, 158, 11, 0.34), 0 0 0 3px rgba(251, 191, 36, 0.95); }
+    }
+    @keyframes eventShineSweep {
+      0%, 35% { transform: translateX(-120%); }
+      75%, 100% { transform: translateX(130%); }
+    }
+    @keyframes eventBellSwing {
+      0%, 100% { transform: rotate(0deg); }
+      15% { transform: rotate(14deg); }
+      30% { transform: rotate(-12deg); }
+      45% { transform: rotate(8deg); }
+      60% { transform: rotate(-5deg); }
+      75% { transform: rotate(0deg); }
+    }
   </style>
 </head>
 <body>
@@ -2273,7 +2308,7 @@
         closeBirthdayCelebration();
         try {
           Object.keys(sessionStorage).forEach(function (k) {
-            if (k.indexOf('gdc_bday_shown_') === 0) sessionStorage.removeItem(k);
+            if (k.indexOf('gdc_bday_shown_') === 0 || k.indexOf('gdc_ev_sound_') === 0) sessionStorage.removeItem(k);
           });
         } catch (e) {}
         state.session.userId = null;
@@ -2601,6 +2636,247 @@
         };
       }
 
+      function parseTimeRangeFromString(timeStr, baseDayStart) {
+        const s = String(timeStr || '').trim();
+        const matches = [];
+        const re = /(\d{1,2})\s*[:hH]\s*(\d{1,2})?/g;
+        let m;
+        while ((m = re.exec(s)) !== null) {
+          const hh = parseInt(m[1], 10);
+          const mm = m[2] ? parseInt(m[2], 10) : 0;
+          if (!isNaN(hh) && hh >= 0 && hh <= 23 && !isNaN(mm) && mm >= 0 && mm <= 59) {
+            matches.push({ hh: hh, mm: mm });
+          }
+        }
+        const d = new Date(baseDayStart);
+        let startTs = null, endTs = null;
+        if (matches.length >= 1) {
+          startTs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), matches[0].hh, matches[0].mm, 0, 0).getTime();
+        }
+        if (matches.length >= 2) {
+          endTs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), matches[1].hh, matches[1].mm, 0, 0).getTime();
+          if (endTs <= startTs) endTs = startTs + 2 * 3600000;
+        } else if (startTs !== null) {
+          endTs = startTs + 3 * 3600000;
+        }
+        return { startTs: startTs, endTs: endTs };
+      }
+
+      function getTodaySpotlightEvents() {
+        const now = Date.now();
+        const nowObj = new Date(now);
+        const todayStart = new Date(nowObj.getFullYear(), nowObj.getMonth(), nowObj.getDate()).getTime();
+        const todayKey = getLocalDateKey(nowObj);
+        const list = [];
+
+        getUpcomingClubEvents().forEach(function (ev) {
+          if (String(ev.date || '').trim() !== todayKey && ev.status !== 'ongoing') return;
+          const tr = parseTimeRangeFromString(ev.timeSlot, todayStart);
+          const startTs = tr.startTs !== null ? tr.startTs : todayStart;
+          const endTs = tr.endTs !== null ? tr.endTs : (todayStart + 86399000);
+          const isLive = ev.status === 'ongoing' || (tr.startTs !== null && now >= (startTs - 15 * 60000) && now <= endTs);
+          const minsUntil = tr.startTs !== null ? Math.ceil((startTs - now) / 60000) : null;
+          const isSoon = !isLive && minsUntil !== null && minsUntil > 0 && minsUntil <= 60;
+          list.push({
+            id: ev.id,
+            kind: 'event',
+            eventType: ev.eventType,
+            title: ev.name,
+            timeText: formatDateOnly(ev.date) + (ev.timeSlot ? ' • ' + ev.timeSlot : ''),
+            location: ev.location || '',
+            startTs: startTs,
+            isLive: isLive,
+            isSoon: isSoon,
+            minsUntil: minsUntil
+          });
+        });
+
+        state.announcements.forEach(function (a) {
+          const info = parseAnnouncementScheduleInfo(a);
+          if (!info || info.dayStart !== todayStart) return;
+          const sched = String(a.schedule || '');
+          const timeSrc = String(a.eventTimeStart || '').trim() || (sched.indexOf('•') !== -1 ? sched.split('•').slice(1).join(' ') : '');
+          const tr = parseTimeRangeFromString(timeSrc, todayStart);
+          const startTs = tr.startTs !== null ? tr.startTs : info.ts;
+          const endTs = tr.endTs !== null ? tr.endTs : (todayStart + 86399000);
+          const isLive = tr.startTs !== null && now >= (startTs - 15 * 60000) && now <= endTs;
+          const minsUntil = tr.startTs !== null ? Math.ceil((startTs - now) / 60000) : null;
+          const isSoon = !isLive && minsUntil !== null && minsUntil > 0 && minsUntil <= 60;
+          list.push({
+            id: a.id,
+            kind: 'announcement',
+            eventType: 'announcement',
+            title: a.title,
+            timeText: a.schedule || ('Hôm nay ' + formatDateOnly(todayKey)),
+            location: a.location || '',
+            startTs: startTs,
+            isLive: isLive,
+            isSoon: isSoon,
+            minsUntil: minsUntil
+          });
+        });
+
+        list.sort(function (a, b) {
+          if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+          if (a.isSoon !== b.isSoon) return a.isSoon ? -1 : 1;
+          return a.startTs - b.startTs;
+        });
+        return list;
+      }
+
+      let eventAlertAudioCtx = null;
+      let eventAlertUnlockHandler = null;
+      let eventAlertLiveCheckTimer = null;
+
+      function playEventAttentionChime(isLiveUrgent) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        try {
+          if (eventAlertAudioCtx) {
+            try { eventAlertAudioCtx.close(); } catch (e) {}
+            eventAlertAudioCtx = null;
+          }
+          const ctx = new AudioCtx();
+          eventAlertAudioCtx = ctx;
+
+          const playNotes = function () {
+            if (eventAlertAudioCtx !== ctx || ctx.state === 'closed') return;
+            // Upbeat G.D.C club chime / fanfare
+            const seq = isLiveUrgent
+              ? [
+                  [523.25, 0.00, 0.16, 0.16],
+                  [659.25, 0.14, 0.16, 0.16],
+                  [783.99, 0.28, 0.18, 0.18],
+                  [1046.50, 0.44, 0.55, 0.20],
+                  [783.99, 0.44, 0.55, 0.08],
+                  [523.25, 0.44, 0.55, 0.08]
+                ]
+              : [
+                  [587.33, 0.00, 0.18, 0.14],
+                  [783.99, 0.16, 0.18, 0.15],
+                  [1046.50, 0.34, 0.48, 0.17]
+                ];
+            const base = ctx.currentTime + 0.04;
+            seq.forEach(function (item) {
+              const osc = ctx.createOscillator();
+              const osc2 = ctx.createOscillator();
+              const gain = ctx.createGain();
+              const g2 = ctx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(item[0], base + item[1]);
+              osc2.type = 'sine';
+              osc2.frequency.setValueAtTime(item[0] * 2, base + item[1]);
+              g2.gain.setValueAtTime(0.16, base + item[1]);
+
+              gain.gain.setValueAtTime(0.0001, base + item[1]);
+              gain.gain.linearRampToValueAtTime(item[3], base + item[1] + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.0008, base + item[1] + item[2]);
+
+              osc.connect(gain);
+              osc2.connect(g2);
+              g2.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(base + item[1]);
+              osc2.start(base + item[1]);
+              osc.stop(base + item[1] + item[2] + 0.05);
+              osc2.stop(base + item[1] + item[2] + 0.05);
+            });
+            setTimeout(function () {
+              if (eventAlertAudioCtx === ctx) {
+                try { ctx.close(); } catch (e) {}
+                eventAlertAudioCtx = null;
+              }
+            }, 1400);
+          };
+
+          if (ctx.state === 'suspended') {
+            ctx.resume().then(function () {
+              if (ctx.state === 'running') {
+                playNotes();
+              } else {
+                if (eventAlertUnlockHandler) {
+                  document.removeEventListener('pointerdown', eventAlertUnlockHandler, true);
+                }
+                eventAlertUnlockHandler = function () {
+                  if (eventAlertAudioCtx === ctx && ctx.state === 'suspended') {
+                    ctx.resume().then(playNotes).catch(function () {});
+                  }
+                  if (eventAlertUnlockHandler) {
+                    document.removeEventListener('pointerdown', eventAlertUnlockHandler, true);
+                    eventAlertUnlockHandler = null;
+                  }
+                };
+                document.addEventListener('pointerdown', eventAlertUnlockHandler, true);
+              }
+            }).catch(function () {});
+          } else {
+            playNotes();
+          }
+        } catch (e) {}
+      }
+
+      function maybeTriggerTodayEventSound(user) {
+        if (!user) return;
+        const onHome = (user.role === 'member' && ui.memberTab === 'home') || (user.role === 'admin' && ui.adminTab === 'dashboard');
+        if (!onHome) return;
+        // Avoid clashing with Birthday fireworks music if open
+        if (document.getElementById('bday-overlay')) return;
+        const items = getTodaySpotlightEvents();
+        if (items.length === 0) return;
+        const top = items[0];
+        const todayKey = getLocalDateKey(new Date());
+        const phase = top.isLive ? 'live' : (top.isSoon ? 'soon' : 'today');
+        const key = 'gdc_ev_sound_' + todayKey + '_' + top.id + '_' + phase;
+        try {
+          if (sessionStorage.getItem(key) === '1') return;
+          sessionStorage.setItem(key, '1');
+        } catch (e) {}
+        playEventAttentionChime(top.isLive || top.isSoon);
+      }
+
+      function renderTodayEventSpotlight(user) {
+        const items = getTodaySpotlightEvents();
+        if (items.length === 0) return '';
+        const top = items[0];
+        const moreCount = items.length - 1;
+        const statusPill = top.isLive
+          ? '<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold uppercase tracking-wide shadow-sm"><span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-85"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span></span>Đang đến giờ diễn ra!</span>'
+          : (top.isSoon
+              ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 text-[#073317] text-[10px] font-extrabold uppercase tracking-wide">⏰ Còn ' + top.minsUntil + ' phút nữa!</span>'
+              : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#94C93D] text-[#073317] text-[10px] font-extrabold uppercase tracking-wide">🔥 Sự kiện diễn ra hôm nay</span>');
+
+        const bgClass = top.isLive
+          ? 'bg-gradient-to-br from-[#0B4A23] via-[#135E2F] to-[#7C2D12]'
+          : 'bg-gradient-to-br from-[#073317] via-[#0B4A23] to-[#1D6B36]';
+
+        return (
+          '<div class="event-spotlight-card rounded-3xl ' + bgClass + ' text-[#F5F0DC] p-4 mb-4 border border-amber-300/60">' +
+            '<div class="flex items-start justify-between gap-2 mb-2 relative z-10">' +
+              '<div class="flex items-center gap-1.5 flex-wrap">' +
+                statusPill +
+                (moreCount > 0 ? '<span class="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold text-white">+' + moreCount + ' sự kiện hôm nay</span>' : '') +
+              '</div>' +
+              '<button type="button" data-play-event-chime="' + (top.isLive || top.isSoon ? 'live' : 'today') + '" class="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-[10px] font-bold text-amber-200 flex items-center gap-1 shrink-0">' +
+                '<span class="event-bell-swing">🔔</span> <span>Âm báo</span>' +
+              '</button>' +
+            '</div>' +
+
+            '<div class="relative z-10 flex items-center justify-between gap-3">' +
+              '<div class="min-w-0 flex-1">' +
+                '<div class="text-base font-extrabold text-white leading-snug break-words drop-shadow-sm">' + escapeHtml(top.title) + '</div>' +
+                '<div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#F5F0DC]/90">' +
+                  '<span class="inline-flex items-center gap-1 font-semibold text-[#94C93D]"><i data-lucide="clock" class="w-3.5 h-3.5 shrink-0"></i>' + escapeHtml(top.timeText) + '</span>' +
+                  (top.location ? '<span class="inline-flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>' + escapeHtml(top.location) + '</span>' : '') +
+                '</div>' +
+              '</div>' +
+              (top.kind === 'event'
+                ? '<button type="button" data-goto-event="' + top.id + '" class="px-3 py-2 rounded-2xl bg-gradient-to-r from-[#94C93D] to-[#FFD700] text-[#073317] text-xs font-extrabold shrink-0 shadow-md active:scale-95 transition-transform">Xem giải →</button>'
+                : '<button type="button" data-scroll-announcements class="px-3 py-2 rounded-2xl bg-gradient-to-r from-[#94C93D] to-[#FFD700] text-[#073317] text-xs font-extrabold shrink-0 shadow-md active:scale-95 transition-transform">Xem ngay ↓</button>') +
+            '</div>' +
+          '</div>'
+        );
+      }
+
       function renderSingleHomeEventCard(ev, user) {
         const pCount = ev.participants.length;
         const isJoined = user.role === 'member' && ev.participants.indexOf(user.id) !== -1;
@@ -2656,13 +2932,28 @@
         );
       }
 
+      function isEventExpiredAfterOneDay(dayStart, timeText, nowMs) {
+        if (dayStart === null || dayStart === undefined || isNaN(dayStart)) return false;
+        const tr = parseTimeRangeFromString(timeText, dayStart);
+        const endTs = tr.endTs !== null ? tr.endTs : (dayStart + 86399000);
+        return nowMs > (endTs + 86400000);
+      }
+
       function renderUnifiedHomeAnnouncements(user) {
         const now = new Date();
+        const nowMs = now.getTime();
         const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         const feed = [];
 
         getUpcomingClubEvents().forEach(function (ev) {
           const ts = getEventStartTimestamp(ev);
+          const mDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ev.date || '').trim());
+          const evDayStart = mDate
+            ? new Date(parseInt(mDate[1], 10), parseInt(mDate[2], 10) - 1, parseInt(mDate[3], 10)).getTime()
+            : null;
+          if (ev.status !== 'ongoing' && evDayStart !== null && isEventExpiredAfterOneDay(evDayStart, ev.timeSlot, nowMs)) {
+            return;
+          }
           const isUpcoming = (ts !== Number.MAX_SAFE_INTEGER && ts >= todayStart) || ev.status === 'ongoing';
           feed.push({
             kind: 'event',
@@ -2675,6 +2966,13 @@
 
         state.announcements.forEach(function (a) {
           const info = parseAnnouncementScheduleInfo(a);
+          if (info) {
+            const sched = String(a.schedule || '');
+            const timeSrc = String(a.eventTimeStart || '').trim() || (sched.indexOf('•') !== -1 ? sched.split('•').slice(1).join(' ') : '');
+            if (isEventExpiredAfterOneDay(info.dayStart, timeSrc, nowMs)) {
+              return;
+            }
+          }
           const ts = info ? info.ts : null;
           const priority = ts === null ? 1 : (ts >= todayStart ? 0 : 2);
           feed.push({
@@ -4146,6 +4444,7 @@
         return (
           renderProfileAlertBanner(user) +
           renderTodayBirthdayBanner(user) +
+          renderTodayEventSpotlight(user) +
 
           '<div class="brand-gradient court-pattern rounded-3xl p-5 text-[#F5F0DC] shadow-xl border border-[#94C93D]/40 mb-4">' +
             '<div class="flex items-center justify-between mb-3.5">' +
@@ -4205,7 +4504,7 @@
 
           renderMvpHallOfFame(statsMap) +
 
-          '<h3 class="text-sm font-extrabold text-[#073317] mb-2">Thông báo G.D.C</h3>' +
+          '<h3 id="home-announcements-section" class="text-sm font-extrabold text-[#073317] mb-2">Thông báo G.D.C</h3>' +
           '<div class="space-y-2.5">' + announcementsHtml + '</div>'
         );
       }
@@ -4376,6 +4675,20 @@
         document.querySelectorAll('[data-open-birthday-card]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             openBirthdayCelebration(currentUser, true);
+          });
+        });
+        document.querySelectorAll('[data-play-event-chime]').forEach(function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const mode = btn.getAttribute('data-play-event-chime') === 'live';
+            playEventAttentionChime(mode);
+            showToast('🔔 Đã phát âm báo sự kiện hôm nay!', 'info');
+          });
+        });
+        document.querySelectorAll('[data-scroll-announcements]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const el = document.getElementById('home-announcements-section');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
           });
         });
         document.querySelectorAll('[data-view-member-profile]').forEach(function (btn) {
@@ -6400,6 +6713,17 @@
         const onHome = (user.role === 'member' && ui.memberTab === 'home') || (user.role === 'admin' && ui.adminTab === 'dashboard');
         if (!onHome) return;
         openBirthdayCelebration(user, false);
+        maybeTriggerTodayEventSound(user);
+        if (!eventAlertLiveCheckTimer) {
+          eventAlertLiveCheckTimer = setInterval(function () {
+            const cu = getCurrentUser();
+            if (!cu) return;
+            const liveItems = getTodaySpotlightEvents().filter(function (x) { return x.isLive || x.isSoon; });
+            if (liveItems.length > 0) {
+              maybeTriggerTodayEventSound(cu);
+            }
+          }, 30000);
+        }
       }
 
       function render() {
