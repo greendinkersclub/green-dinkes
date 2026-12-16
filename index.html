@@ -627,6 +627,7 @@
         memberTab: 'home', // 'home' | 'matches' | 'directory' | 'fund' | 'profile'
         directorySearch: '',
         matchSubTab: 'board', // 'board' | 'pair' | 'events'
+        matchBoardDate: '', // '' = today (YYYY-MM-DD)
         eventFilter: 'all', // 'all' | 'open' | 'ongoing' | 'completed'
         selectedEventId: '',
         eventDetailTab: 'overview', // 'overview' | 'matches' | 'standings'
@@ -2361,18 +2362,92 @@
         } else if (ui.matchSubTab === 'events') {
           subContent = renderEventsModule(currentUser, statsMap);
         } else {
-          // Match board & history
-          const matchesList = state.matches;
+          // Match board: default to TODAY (hide previous days' matches/scores) + Date Lookup
+          const nowObj = new Date();
+          const todayKey = getLocalDateKey(nowObj);
+          const yestObj = new Date(nowObj.getFullYear(), nowObj.getMonth(), nowObj.getDate() - 1);
+          const yesterdayKey = getLocalDateKey(yestObj);
+          const selectedDate = ui.matchBoardDate || todayKey;
+          const isViewingToday = selectedDate === todayKey;
+
+          const getMDateKey = function (m) {
+            return getLocalDateKey(m.matchTime || m.approvedAt || m.createdAt);
+          };
+
+          const dateCountMap = {};
+          const pastPendingDates = {};
+          state.matches.forEach(function (m) {
+            const dk = getMDateKey(m);
+            if (!dk) return;
+            dateCountMap[dk] = (dateCountMap[dk] || 0) + 1;
+            if (m.status === 'pending' && dk < todayKey) {
+              pastPendingDates[dk] = (pastPendingDates[dk] || 0) + 1;
+            }
+          });
+
+          const matchesList = state.matches.filter(function (m) {
+            return getMDateKey(m) === selectedDate;
+          });
+          const approvedDayCount = matchesList.filter(function (m) { return m.status === 'approved'; }).length;
+          const pendingDayCount = matchesList.filter(function (m) { return m.status === 'pending'; }).length;
+
+          const recentPastDates = Object.keys(dateCountMap)
+            .filter(function (dk) { return dk !== todayKey && dk !== yesterdayKey; })
+            .sort(function (a, b) { return b.localeCompare(a); })
+            .slice(0, 3);
+
+          const pastPendingList = Object.keys(pastPendingDates).sort(function (a, b) { return b.localeCompare(a); });
+          const pastPendingTotal = pastPendingList.reduce(function (acc, k) { return acc + pastPendingDates[k]; }, 0);
+
+          const fmtShortDM = function (dk) {
+            const parts = String(dk || '').split('-');
+            return parts.length === 3 ? (parts[2] + '/' + parts[1]) : dk;
+          };
+
           subContent =
             '<div class="flex gap-2 mb-3">' +
               '<button type="button" id="btn-quick-submit-score" class="btn-primary flex-1 text-xs py-2.5 flex items-center justify-center gap-1.5"><i data-lucide="send" class="w-4 h-4"></i> Gửi điểm trận đấu</button>' +
               '<button type="button" data-match-sub="pair" class="btn-lime text-xs py-2.5 px-3.5 flex items-center justify-center gap-1.5"><i data-lucide="users" class="w-4 h-4"></i> Ghép cặp</button>' +
             '</div>' +
+
+            '<div class="bg-white rounded-3xl border border-[#E5E0CE] p-3.5 shadow-sm mb-3 space-y-2.5">' +
+              '<div class="flex items-center justify-between gap-2">' +
+                '<div class="min-w-0">' +
+                  '<div class="text-xs font-extrabold text-[#073317] flex items-center gap-1.5"><i data-lucide="calendar-search" class="w-4 h-4 text-[#55962B] shrink-0"></i> Tra cứu trận đấu theo ngày</div>' +
+                  '<div class="text-[10px] text-gray-500 mt-0.5">' + (isViewingToday ? 'Mặc định hiển thị các trận hôm nay • Ngày cũ đã ẩn gọn' : 'Đang tra cứu lịch sử ngày ' + formatDateOnly(selectedDate)) + '</div>' +
+                '</div>' +
+                '<input type="date" id="input-match-board-date" class="px-2.5 py-1.5 rounded-xl border border-[#D8D1BE] bg-[#FAF8F0] text-xs font-bold text-[#073317] shrink-0" value="' + escapeHtml(selectedDate) + '" />' +
+              '</div>' +
+
+              '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' +
+                '<button type="button" data-match-date-pick="' + todayKey + '" class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ' + (selectedDate === todayKey ? 'bg-[#0B4A23] text-white' : 'bg-[#F5F0DC] text-[#0B4A23]') + '">Hôm nay (' + (dateCountMap[todayKey] || 0) + ')</button>' +
+                '<button type="button" data-match-date-pick="' + yesterdayKey + '" class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ' + (selectedDate === yesterdayKey ? 'bg-[#0B4A23] text-white' : 'bg-white border border-[#E5E0CE] text-gray-600') + '">Hôm qua' + (dateCountMap[yesterdayKey] ? ' (' + dateCountMap[yesterdayKey] + ')' : '') + '</button>' +
+                recentPastDates.map(function (dk) {
+                  return '<button type="button" data-match-date-pick="' + dk + '" class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ' + (selectedDate === dk ? 'bg-[#0B4A23] text-white' : 'bg-white border border-[#E5E0CE] text-gray-600') + '">' + fmtShortDM(dk) + ' (' + dateCountMap[dk] + ')</button>';
+                }).join('') +
+              '</div>' +
+
+              '<div class="flex items-center justify-between gap-2 pt-2 border-t border-[#F0ECE0] text-[11px]">' +
+                '<div class="font-bold text-[#0B4A23]">' +
+                  (isViewingToday ? 'Hôm nay • ' : 'Ngày ') + formatDateOnly(selectedDate) +
+                  ' <span class="text-gray-500 font-semibold">(' + matchesList.length + ' trận • ' + approvedDayCount + ' đã duyệt' + (pendingDayCount > 0 ? ' • ' + pendingDayCount + ' chờ duyệt' : '') + ')</span>' +
+                '</div>' +
+                (!isViewingToday ? '<button type="button" data-match-date-pick="' + todayKey + '" class="text-[11px] font-extrabold text-[#0B4A23] underline shrink-0">Về hôm nay</button>' : '') +
+              '</div>' +
+            '</div>' +
+
+            (isViewingToday && isAdmin && pastPendingTotal > 0
+              ? '<button type="button" data-match-date-pick="' + pastPendingList[0] + '" class="w-full mb-3 p-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center justify-between gap-2 text-left">' +
+                  '<span>⏳ Có ' + pastPendingTotal + ' trận ngày trước đang chờ Admin duyệt</span>' +
+                  '<span class="px-2 py-0.5 rounded-lg bg-amber-200/80 text-[10px] font-extrabold shrink-0">Xem ' + fmtShortDM(pastPendingList[0]) + ' →</span>' +
+                '</button>'
+              : '') +
+
             (matchesList.length === 0
               ? '<div class="p-8 text-center rounded-3xl bg-white border border-[#E5E0CE]">' +
                   '<div class="w-12 h-12 rounded-2xl bg-[#F5F0DC] text-[#0B4A23] flex items-center justify-center mx-auto mb-2.5"><i data-lucide="swords" class="w-6 h-6"></i></div>' +
-                  '<div class="text-sm font-bold text-[#073317]">Chưa có trận đấu nào</div>' +
-                  '<p class="text-xs text-gray-400 mt-1">Bấm Ghép cặp hoặc Gửi điểm trận đấu để bắt đầu tính điểm tích lũy G.D.C.</p>' +
+                  '<div class="text-sm font-bold text-[#073317]">' + (isViewingToday ? 'Hôm nay chưa có trận đấu nào' : 'Không có trận đấu nào ngày ' + formatDateOnly(selectedDate)) + '</div>' +
+                  '<p class="text-xs text-gray-400 mt-1">' + (isViewingToday ? 'Bấm Ghép cặp hoặc Gửi điểm trận đấu để ghi nhận trận mới, hoặc chọn ngày khác ở ô tra cứu phía trên.' : 'Hãy chọn ngày khác ở ô tra cứu hoặc quay về ngày hôm nay.') + '</p>' +
                 '</div>'
               : '<div class="space-y-3">' +
                   matchesList.map(function (m) {
@@ -2381,11 +2456,16 @@
                 '</div>');
         }
 
+        const headerTodayKey = getLocalDateKey(new Date());
+        const headerTodayApproved = state.matches.filter(function (m) {
+          return m.status === 'approved' && getLocalDateKey(m.matchTime || m.approvedAt || m.createdAt) === headerTodayKey;
+        }).length;
+
         return (
           '<div class="mb-3.5">' +
             '<div class="flex items-center justify-between mb-2.5">' +
               '<h2 class="text-base font-extrabold text-[#073317]">Thi đấu & Điểm số G.D.C</h2>' +
-              '<span class="text-[11px] font-semibold text-[#55962B]">' + state.matches.filter(function (m) { return m.status === 'approved'; }).length + ' trận đã duyệt</span>' +
+              '<span class="text-[11px] font-semibold text-[#55962B]">Hôm nay: ' + headerTodayApproved + ' trận đã duyệt</span>' +
             '</div>' +
             '<div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#F5F0DC]">' +
               '<button type="button" data-match-sub="board" class="py-2 rounded-xl text-xs font-bold transition-all ' + (ui.matchSubTab === 'board' ? 'bg-[#0B4A23] text-white shadow-sm' : 'text-[#0B4A23]/80') + '">Trận đấu</button>' +
@@ -4326,6 +4406,24 @@
         document.querySelectorAll('[data-match-sub]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             ui.matchSubTab = btn.getAttribute('data-match-sub');
+            render();
+          });
+        });
+
+        const matchDateInput = document.getElementById('input-match-board-date');
+        if (matchDateInput) {
+          matchDateInput.addEventListener('change', function () {
+            const val = (matchDateInput.value || '').trim();
+            const todayKey = getLocalDateKey(new Date());
+            ui.matchBoardDate = (!val || val === todayKey) ? '' : val;
+            render();
+          });
+        }
+        document.querySelectorAll('[data-match-date-pick]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const dk = btn.getAttribute('data-match-date-pick') || '';
+            const todayKey = getLocalDateKey(new Date());
+            ui.matchBoardDate = (!dk || dk === todayKey) ? '' : dk;
             render();
           });
         });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gdc-club-pwa-v15';
+const CACHE_NAME = 'gdc-club-pwa-v16';
 const STATIC_ASSETS = [
   './',
   './index.html',
