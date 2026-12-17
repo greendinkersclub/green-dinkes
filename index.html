@@ -422,6 +422,46 @@
       const DEFAULT_SUPABASE_URL = 'https://wrroaqaifumdgthjoqbd.supabase.co';
       const DEFAULT_SUPABASE_KEY = 'sb_publishable_1ymA2Otx93eUdzdRYLDjGA_GDfm04c7';
       const SUPABASE_TABLE = 'gdc_app_state';
+      const DEFAULT_CLUB_CHARTER = {
+        title: 'QUY CHẾ SINH HOẠT CLB PICKLEBALL G.D.C',
+        version: 'Ban hành 12/2026',
+        showOnHome: true,
+        updatedAt: '2026-12-17T00:00:00.000Z',
+        content:
+          'ĐIỀU 1. TÔN CHỈ & TINH THẦN\n' +
+          '• Green Dinkers Club (G.D.C) — "Touch is our power" là sân chơi Pickleball rèn luyện sức khỏe, giao lưu văn minh và gắn kết bền lâu.\n' +
+          '• Đề cao tinh thần Fair-play, tôn trọng đồng đội, đối thủ và quyết định chung trên sân.\n\n' +
+          'ĐIỀU 2. HỘI VIÊN & HỒ SƠ\n' +
+          '• Thành viên mới đăng ký tài khoản trên ứng dụng G.D.C, hoàn thiện hồ sơ cá nhân (ảnh, tên, SĐT, ngày sinh, trình độ) để Admin phê duyệt và cấp mã hội viên.\n' +
+          '• Thành viên có trách nhiệm cập nhật thông tin trung thực và tuân thủ quy chế chung.\n\n' +
+          'ĐIỀU 3. SINH HOẠT & VĂN HÓA SÂN BÃI\n' +
+          '• Ra sân đúng giờ, khởi động kỹ trước khi đánh để hạn chế chấn thương.\n' +
+          '• Luân phiên ghép cặp hài hòa, hòa đồng giữa các trình độ; không phân biệt mới – cũ.\n' +
+          '• Giữ gìn vệ sinh chung, bảo quản lưới, bóng và tài sản cụm sân.\n\n' +
+          'ĐIỀU 4. QUỸ CÂU LẠC BỘ\n' +
+          '• Hội viên đóng quỹ tháng đầy đủ, đúng hạn từ ngày mùng 5 hàng tháng.\n' +
+          '• Mọi khoản thu – chi sân bãi, bóng, nước, sinh nhật và giải đấu được Admin và Thủ quỹ công khai minh bạch trên tab Quỹ CLB.\n\n' +
+          'ĐIỀU 5. THI ĐẤU & TÍNH ĐIỂM\n' +
+          '• Trận đấu hàng ngày và Giải đấu nội bộ (x2 điểm) được ghép cặp, ghi nhận tỷ số trung thực và gửi Admin phê duyệt.\n' +
+          '• Điểm trình, điểm thành tích (+2đ chuyên cần/lượt trận hàng ngày) và bảng MVP Tuần/Tháng/Năm được hệ thống tự động cập nhật.\n\n' +
+          'ĐIỀU 6. GẮN KẾT & KỶ LUẬT\n' +
+          '• CLB tổ chức mừng sinh nhật hội viên, Mini game và Giải đấu nội bộ định kỳ.\n' +
+          '• Thành viên nghỉ sinh hoạt dài ngày cần báo trước với Ban điều hành. Trường hợp vi phạm quy chế hoặc gây mất đoàn kết sẽ được nhắc nhở hoặc xem xét tạm ngưng tư cách hội viên.'
+      };
+
+      function getClubCharter() {
+        const c = state && state.clubCharter;
+        if (!c || typeof c !== 'object') {
+          return Object.assign({}, DEFAULT_CLUB_CHARTER);
+        }
+        return {
+          title: String(c.title || DEFAULT_CLUB_CHARTER.title),
+          version: String(c.version || DEFAULT_CLUB_CHARTER.version),
+          showOnHome: c.showOnHome !== false,
+          updatedAt: c.updatedAt || DEFAULT_CLUB_CHARTER.updatedAt,
+          content: String(c.content || DEFAULT_CLUB_CHARTER.content)
+        };
+      }
       const SUPABASE_ROW_ID = 'main';
       const SUPABASE_SETUP_SQL = [
         'CREATE TABLE IF NOT EXISTS public.gdc_app_state (',
@@ -690,6 +730,7 @@
           fundTransactions: [],
           fundMonthlyPaid: {}, // { 'YYYY-MM': { userId: true } }
           clubEvents: [], // { id, name, date, status: 'active'|'completed', createdAt }
+          clubCharter: Object.assign({}, DEFAULT_CLUB_CHARTER),
           matches: [], // { id, format: 'singles'|'doubles', category: 'daily'|'event', eventId, eventName, teamA: [uid], teamB: [uid], scoreA: null|num, scoreB: null|num, status: 'scheduled'|'pending'|'approved'|'rejected', submittedBy, rejectionReason, createdAt, approvedAt }
           session: { userId: null }
         };
@@ -715,6 +756,7 @@
           if (!parsed.fundMonthlyPaid || typeof parsed.fundMonthlyPaid !== 'object') parsed.fundMonthlyPaid = {};
           if (!Array.isArray(parsed.clubEvents)) parsed.clubEvents = [];
           if (!Array.isArray(parsed.matches)) parsed.matches = [];
+          if (!parsed.clubCharter || typeof parsed.clubCharter !== 'object') parsed.clubCharter = Object.assign({}, DEFAULT_CLUB_CHARTER);
           if (!parsed.session) parsed.session = { userId: null };
           return parsed;
         } catch (e) {
@@ -762,6 +804,7 @@
           fundTransactions: state.fundTransactions,
           fundMonthlyPaid: state.fundMonthlyPaid,
           clubEvents: state.clubEvents,
+          clubCharter: getClubCharter(),
           matches: state.matches,
           lastDeviceId: cloudSync.deviceId
         };
@@ -1011,6 +1054,7 @@
         state.fundMonthlyPaid = (payload.fundMonthlyPaid && typeof payload.fundMonthlyPaid === 'object') ? payload.fundMonthlyPaid : {};
         state.clubEvents = Array.isArray(payload.clubEvents) ? payload.clubEvents : [];
         state.matches = Array.isArray(payload.matches) ? payload.matches : [];
+        if (payload.clubCharter && typeof payload.clubCharter === 'object') { state.clubCharter = payload.clubCharter; }
         state.session = currentSession;
         if (updatedAt) cloudSync.localUpdatedAt = updatedAt;
         cloudSync.stateVersion++;
@@ -4916,6 +4960,19 @@
 
           renderMvpHallOfFame(statsMap) +
 
+          (getClubCharter().showOnHome
+            ? '<button type="button" data-open-club-charter class="w-full text-left mb-3.5 p-3 rounded-2xl bg-white border border-[#E5E0CE] hover:border-[#94C93D] shadow-sm flex items-center justify-between gap-2.5 active:scale-[0.99] transition-all">' +
+                '<div class="flex items-center gap-2.5 min-w-0">' +
+                  '<span class="w-9 h-9 rounded-xl bg-[#F5F0DC] text-[#0B4A23] flex items-center justify-center shrink-0"><i data-lucide="scroll-text" class="w-4.5 h-4.5"></i></span>' +
+                  '<div class="min-w-0">' +
+                    '<div class="text-xs font-extrabold text-[#073317] leading-snug">' + escapeHtml(getClubCharter().title) + '</div>' +
+                    '<div class="text-[10px] text-[#55962B] font-semibold">' + escapeHtml(getClubCharter().version) + ' • Chạm để xem đầy đủ</div>' +
+                  '</div>' +
+                '</div>' +
+                '<span class="px-2.5 py-1 rounded-xl bg-[#F5F0DC] text-[#0B4A23] text-[10px] font-extrabold shrink-0">Xem →</span>' +
+              '</button>'
+            : '') +
+
           '<h3 id="home-announcements-section" class="text-sm font-extrabold text-[#073317] mb-2">Thông báo G.D.C</h3>' +
           '<div class="space-y-2.5">' + announcementsHtml + '</div>'
         );
@@ -5084,6 +5141,11 @@
       }
 
       function bindSharedInteractiveEvents(currentUser, statsMap) {
+        document.querySelectorAll('[data-open-club-charter]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            openClubCharterModal();
+          });
+        });
         document.querySelectorAll('[data-open-birthday-card]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             openBirthdayCelebration(currentUser, true);
@@ -5924,6 +5986,41 @@
                 : '') +
             '</div>' +
 
+            (function () {
+              const ch = getClubCharter();
+              return (
+                '<div class="bg-white rounded-3xl border border-[#E5E0CE] p-4 shadow-sm">' +
+                  '<div class="flex items-center justify-between gap-2 mb-3">' +
+                    '<h3 class="text-sm font-extrabold text-[#073317] flex items-center gap-2"><i data-lucide="scroll-text" class="w-4 h-4 text-[#0B4A23]"></i> Quy chế sinh hoạt G.D.C</h3>' +
+                    '<button type="button" data-open-club-charter class="px-2.5 py-1 rounded-xl bg-[#F5F0DC] text-[#0B4A23] text-[11px] font-bold shrink-0">Xem thử</button>' +
+                  '</div>' +
+                  '<form id="form-club-charter" class="space-y-2.5">' +
+                    '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
+                      '<div class="sm:col-span-2">' +
+                        '<label class="block text-[11px] font-semibold text-[#073317] mb-1">Tiêu đề quy chế *</label>' +
+                        '<input type="text" id="ch-title" class="input-gdc text-xs font-bold" value="' + escapeHtml(ch.title) + '" required />' +
+                      '</div>' +
+                      '<div>' +
+                        '<label class="block text-[11px] font-semibold text-[#073317] mb-1">Phiên bản / Ngày</label>' +
+                        '<input type="text" id="ch-version" class="input-gdc text-xs" value="' + escapeHtml(ch.version) + '" placeholder="Ban hành 12/2026" />' +
+                      '</div>' +
+                    '</div>' +
+                    '<div>' +
+                      '<label class="block text-[11px] font-semibold text-[#073317] mb-1">Nội dung quy chế (ngắn gọn, chia theo ĐIỀU 1, ĐIỀU 2...)</label>' +
+                      '<textarea id="ch-content" rows="7" class="input-gdc text-xs leading-relaxed" required>' + escapeHtml(ch.content) + '</textarea>' +
+                    '</div>' +
+                    '<label class="flex items-center gap-2 text-xs font-semibold text-[#0B4A23]">' +
+                      '<input type="checkbox" id="ch-show-home"' + (ch.showOnHome ? ' checked' : '') + ' class="w-4 h-4 accent-[#0B4A23]" /> Hiển thị mục Xem Quy chế trên Trang chủ thành viên' +
+                    '</label>' +
+                    '<div class="grid grid-cols-2 gap-2 pt-1">' +
+                      '<button type="button" id="btn-reset-charter" class="py-2.5 rounded-xl bg-[#F5F0DC] text-[#0B4A23] text-xs font-bold">Khôi phục bản chuẩn</button>' +
+                      '<button type="submit" class="btn-primary text-xs py-2.5">Lưu &amp; Ban hành</button>' +
+                    '</div>' +
+                  '</form>' +
+                '</div>'
+              );
+            })() +
+
             '<div class="bg-white rounded-3xl border border-[#E5E0CE] p-4 shadow-sm flex items-center justify-between gap-3">' +
               '<div class="flex items-center gap-3"><img src="' + CLUB_LOGO_URL + '" alt="G.D.C" class="w-11 h-11 rounded-xl object-cover border border-[#0B4A23]/20" /><div><div class="text-sm font-bold text-[#073317]">Cài đặt G.D.C (PWA)</div><div class="text-[11px] text-gray-500">Biểu tượng logo G.D.C trên điện thoại</div></div></div>' +
               '<button type="button" id="btn-admin-install" class="btn-lime text-xs px-3.5 py-2 shrink-0">Cài đặt</button>' +
@@ -6130,6 +6227,50 @@
           showToast('Đã xóa thành viên khỏi G.D.C.', 'info');
           render();
         });
+      }
+
+      function openClubCharterModal() {
+        const ch = getClubCharter();
+        const blocks = String(ch.content || '').split(/\n\s*\n/).filter(function (b) { return b.trim(); });
+        const bodyHtml = blocks.map(function (blk) {
+          const lines = blk.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+          if (lines.length === 0) return '';
+          const first = lines[0];
+          const isHeading = /^ĐIỀU\s+\d+/i.test(first) || /^CHƯƠNG\s+/i.test(first) || (lines.length > 1 && first === first.toUpperCase() && first.length <= 60);
+          if (isHeading) {
+            return (
+              '<div class="p-3.5 rounded-2xl bg-white border border-[#E5E0CE] shadow-sm space-y-1.5">' +
+                '<div class="text-xs font-extrabold text-[#0B4A23]">' + escapeHtml(first) + '</div>' +
+                lines.slice(1).map(function (ln) {
+                  return '<p class="text-xs text-gray-700 leading-relaxed">' + escapeHtml(ln) + '</p>';
+                }).join('') +
+              '</div>'
+            );
+          }
+          return (
+            '<div class="p-3.5 rounded-2xl bg-white border border-[#E5E0CE] text-xs text-gray-700 leading-relaxed whitespace-pre-line">' +
+              escapeHtml(blk) +
+            '</div>'
+          );
+        }).join('');
+
+        openModal(
+          '<div class="p-5 sm:p-6 space-y-3.5">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<div class="flex items-center gap-2.5 min-w-0">' +
+                '<img src="' + CLUB_LOGO_URL + '" alt="G.D.C" class="w-9 h-9 rounded-full border border-[#0B4A23]/30 bg-[#F5F0DC] shrink-0" />' +
+                '<div class="min-w-0">' +
+                  '<h3 class="text-sm font-extrabold text-[#073317] leading-snug break-words">' + escapeHtml(ch.title) + '</h3>' +
+                  '<div class="text-[10px] font-semibold text-[#55962B]">' + escapeHtml(ch.version) + (ch.updatedAt ? ' • Cập nhật ' + formatDateOnly(ch.updatedAt) : '') + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<button type="button" data-close-modal class="w-8 h-8 rounded-full bg-[#F5F0DC] text-[#0B4A23] flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>' +
+            '</div>' +
+            '<div class="space-y-2.5 max-h-[65vh] overflow-y-auto pr-0.5">' + bodyHtml + '</div>' +
+            '<button type="button" data-close-modal class="btn-primary w-full text-xs py-2.5">Đã hiểu &amp; Đồng hành cùng G.D.C</button>' +
+          '</div>'
+        );
+        document.querySelectorAll('[data-close-modal]').forEach(function (b) { b.addEventListener('click', closeModal); });
       }
 
       function openPublicMemberProfileModal(uid, currentUser, statsMap) {
@@ -6616,6 +6757,38 @@
             addLog('Thông báo G.D.C', 'Admin đăng: ' + title + (schedule ? ' (' + schedule + ')' : ''));
             saveState();
             showToast('Đã đăng thông báo tới toàn G.D.C!', 'success');
+            render();
+          });
+        }
+
+        const charterForm = document.getElementById('form-club-charter');
+        if (charterForm) {
+          charterForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const title = (document.getElementById('ch-title').value || '').trim() || DEFAULT_CLUB_CHARTER.title;
+            const version = (document.getElementById('ch-version').value || '').trim() || DEFAULT_CLUB_CHARTER.version;
+            const content = (document.getElementById('ch-content').value || '').trim();
+            const showOnHome = !!(document.getElementById('ch-show-home') && document.getElementById('ch-show-home').checked);
+            if (!content) return;
+            state.clubCharter = {
+              title: title,
+              version: version,
+              showOnHome: showOnHome,
+              content: content,
+              updatedAt: new Date().toISOString()
+            };
+            addLog('Quy chế CLB', 'Admin cập nhật & ban hành: ' + title + ' (' + version + ')');
+            saveState();
+            showToast('Đã lưu & ban hành Quy chế sinh hoạt G.D.C!', 'success');
+            render();
+          });
+        }
+        const resetCharterBtn = document.getElementById('btn-reset-charter');
+        if (resetCharterBtn) {
+          resetCharterBtn.addEventListener('click', function () {
+            state.clubCharter = Object.assign({}, DEFAULT_CLUB_CHARTER, { updatedAt: new Date().toISOString() });
+            saveState();
+            showToast('Đã khôi phục bản Quy chế chuẩn G.D.C!', 'info');
             render();
           });
         }
