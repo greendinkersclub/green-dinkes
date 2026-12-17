@@ -369,6 +369,39 @@
       0%, 100% { opacity: 0.78; transform: scale(1); }
       50% { opacity: 1; transform: scale(1.04); }
     }
+    .holiday-header-bg {
+      position: relative;
+      overflow: hidden;
+      background-size: 200% 200%;
+      animation: holidayGradShift 7s ease-in-out infinite;
+    }
+    .holiday-particle {
+      position: absolute;
+      top: -12px;
+      pointer-events: none;
+      user-select: none;
+      opacity: 0;
+      animation: holidayFall linear infinite;
+      z-index: 1;
+    }
+    .holiday-ribbon-text {
+      background: linear-gradient(90deg, #FFF7CC 0%, #FFFFFF 45%, #FFE066 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: bdayShimmer 3.6s linear infinite;
+    }
+    @keyframes holidayGradShift {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+    @keyframes holidayFall {
+      0% { transform: translateY(-10px) translateX(0) rotate(0deg); opacity: 0; }
+      15% { opacity: 0.92; }
+      85% { opacity: 0.85; }
+      100% { transform: translateY(74px) translateX(14px) rotate(220deg); opacity: 0; }
+    }
   </style>
 </head>
 <body>
@@ -2349,6 +2382,7 @@
       function logoutUser() {
         closeBirthdayCelebration();
         closeMonthlyFeeReminder(false);
+        stopHolidayMusic();
         try {
           Object.keys(sessionStorage).forEach(function (k) {
             if (k.indexOf('gdc_bday_shown_') === 0 || k.indexOf('gdc_ev_sound_') === 0 || k.indexOf('gdc_fee_rem_') === 0) sessionStorage.removeItem(k);
@@ -4371,6 +4405,326 @@
       // ============================================================
       // 5. MEMBER APP SHELL (5 SWIPEABLE TABS)
       // ============================================================
+      // ============================================================
+      // VIETNAMESE CULTURAL HOLIDAY HEADER & BACKGROUND MUSIC
+      // ============================================================
+      function getActiveVietnameseHoliday(refDate) {
+        const d = refDate || new Date();
+        const y = d.getFullYear();
+        const m = d.getMonth() + 1;
+        const day = d.getDate();
+        const key = y + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+
+        const inRanges = function (ranges) {
+          return ranges.some(function (r) { return key >= r[0] && key <= r[1]; });
+        };
+
+        // Tết Nguyên Đán (Mùng 1 -> Mùng 5 & Giao thừa, 2026-2030)
+        const tetLunarRanges = [
+          ['2026-02-16', '2026-02-22'],
+          ['2027-02-05', '2027-02-12'],
+          ['2028-01-25', '2028-02-01'],
+          ['2029-02-12', '2029-02-19'],
+          ['2030-02-02', '2030-02-09']
+        ];
+        if (inRanges(tetLunarRanges)) {
+          return {
+            id: 'tet_am',
+            name: 'Tết Nguyên Đán',
+            greeting: '🧧 Chúc Mừng Năm Mới • An Khang Thịnh Vượng!',
+            bgStyle: 'background-image: linear-gradient(120deg, #7F1D1D 0%, #B91C1C 45%, #B45309 100%);',
+            particles: ['🌸', '🌼', '🧧', '✨', '🏮'],
+            melody: 'tet_am'
+          };
+        }
+
+        // Tết Trung Thu (14-15/8 Âm lịch, 2026-2030)
+        const trungThuRanges = [
+          ['2026-09-24', '2026-09-25'],
+          ['2027-09-14', '2027-09-15'],
+          ['2028-10-02', '2028-10-03'],
+          ['2029-09-21', '2029-09-22'],
+          ['2030-09-11', '2030-09-12']
+        ];
+        if (inRanges(trungThuRanges)) {
+          return {
+            id: 'trung_thu',
+            name: 'Tết Trung Thu',
+            greeting: '🏮 Vui Tết Trung Thu • Đoàn Viên Cùng G.D.C!',
+            bgStyle: 'background-image: linear-gradient(120deg, #1E1B4B 0%, #3730A3 50%, #B45309 100%);',
+            particles: ['🏮', '🌕', '⭐', '✨', '🐇'],
+            melody: 'trung_thu'
+          };
+        }
+
+        // Giáng Sinh (Noel 24-25/12)
+        if (m === 12 && (day === 24 || day === 25)) {
+          return {
+            id: 'noel',
+            name: 'Giáng Sinh',
+            greeting: '🎄 Giáng Sinh An Lành • Merry Christmas G.D.C!',
+            bgStyle: 'background-image: linear-gradient(120deg, #064E3B 0%, #991B1B 52%, #0B4A23 100%);',
+            particles: ['❄️', '🎄', '✨', '⭐', '🔔'],
+            melody: 'noel'
+          };
+        }
+
+        // Tết Dương Lịch (Tết Tây 31/12 - 01/01)
+        if ((m === 12 && day === 31) || (m === 1 && day === 1)) {
+          return {
+            id: 'tet_tay',
+            name: 'Tết Dương Lịch',
+            greeting: '🎆 Happy New Year • Chúc Mừng Năm Mới!',
+            bgStyle: 'background-image: linear-gradient(120deg, #073317 0%, #0F5132 45%, #B45309 100%);',
+            particles: ['🎆', '✨', '🥂', '⭐', '🎉'],
+            melody: 'tet_tay'
+          };
+        }
+
+        // Quốc tế Phụ nữ 8/3
+        if (m === 3 && day === 8) {
+          return {
+            id: 'women_8_3',
+            name: 'Quốc tế Phụ nữ 8/3',
+            greeting: '💐 Chúc Mừng 8/3 • Tôn Vinh Phái Đẹp G.D.C!',
+            bgStyle: 'background-image: linear-gradient(120deg, #831843 0%, #BE185D 50%, #0B4A23 100%);',
+            particles: ['🌷', '🌸', '💐', '✨', '💖'],
+            melody: 'women'
+          };
+        }
+
+        // 30/4 - 1/5
+        if ((m === 4 && day === 30) || (m === 5 && day === 1)) {
+          return {
+            id: 'liberation_30_4',
+            name: 'Lễ 30/4 - 1/5',
+            greeting: '🇻🇳 Chào Mừng 30/4 & 1/5 • Tinh Thần Thể Thao G.D.C!',
+            bgStyle: 'background-image: linear-gradient(120deg, #991B1B 0%, #DC2626 52%, #B45309 100%);',
+            particles: ['⭐', '🇻🇳', '✨', '🎉', '⭐'],
+            melody: 'national'
+          };
+        }
+
+        // Quốc khánh 2/9
+        if (m === 9 && (day === 1 || day === 2)) {
+          return {
+            id: 'national_2_9',
+            name: 'Quốc khánh 2/9',
+            greeting: '🇻🇳 Mừng Quốc Khánh 2/9 • Tự Hào Việt Nam!',
+            bgStyle: 'background-image: linear-gradient(120deg, #991B1B 0%, #B91C1C 50%, #CA8A04 100%);',
+            particles: ['⭐', '🇻🇳', '✨', '🎆', '⭐'],
+            melody: 'national'
+          };
+        }
+
+        // Phụ nữ Việt Nam 20/10
+        if (m === 10 && day === 20) {
+          return {
+            id: 'women_20_10',
+            name: 'Phụ nữ Việt Nam 20/10',
+            greeting: '🌹 Chúc Mừng 20/10 • Rạng Rỡ Phái Đẹp G.D.C!',
+            bgStyle: 'background-image: linear-gradient(120deg, #881337 0%, #E11D48 52%, #9A3412 100%);',
+            particles: ['🌹', '🌸', '✨', '💐', '💖'],
+            melody: 'women'
+          };
+        }
+
+        // Nhà giáo Việt Nam 20/11
+        if (m === 11 && day === 20) {
+          return {
+            id: 'teachers_20_11',
+            name: 'Nhà giáo Việt Nam 20/11',
+            greeting: '💐 Chúc Mừng Ngày Nhà Giáo Việt Nam 20/11!',
+            bgStyle: 'background-image: linear-gradient(120deg, #064E3B 0%, #047857 50%, #B45309 100%);',
+            particles: ['💐', '✨', '🌼', '📖', '🌸'],
+            melody: 'women'
+          };
+        }
+
+        return null;
+      }
+
+      let holidayAudioCtx = null;
+      let holidayMusicTimers = [];
+      let holidayMusicPlaying = false;
+      let holidayMusicId = null;
+
+      function stopHolidayMusic() {
+        holidayMusicPlaying = false;
+        holidayMusicId = null;
+        holidayMusicTimers.forEach(function (t) { clearTimeout(t); });
+        holidayMusicTimers = [];
+        if (holidayAudioCtx) {
+          try { holidayAudioCtx.close(); } catch (e) {}
+          holidayAudioCtx = null;
+        }
+        const btn = document.getElementById('btn-holiday-music');
+        if (btn) btn.innerHTML = '🔇';
+      }
+
+      function getHolidayMelodyNotes(melodyType) {
+        if (melodyType === 'noel') {
+          // Jingle Bells
+          return {
+            beat: 0.28,
+            notes: [
+              [659.25, 1], [659.25, 1], [659.25, 2],
+              [659.25, 1], [659.25, 1], [659.25, 2],
+              [659.25, 1], [783.99, 1], [523.25, 1.5], [587.33, 0.5], [659.25, 3],
+              [698.46, 1], [698.46, 1], [698.46, 1.5], [698.46, 0.5],
+              [698.46, 1], [659.25, 1], [659.25, 1], [659.25, 0.5], [659.25, 0.5],
+              [659.25, 1], [587.33, 1], [587.33, 1], [659.25, 1], [587.33, 2], [783.99, 2]
+            ]
+          };
+        }
+        if (melodyType === 'tet_am') {
+          // Joyful Vietnamese Spring Pentatonic (C-D-E-G-A)
+          return {
+            beat: 0.30,
+            notes: [
+              [523.25, 1], [587.33, 0.5], [659.25, 0.5], [783.99, 1.5], [659.25, 0.5],
+              [880.00, 1], [783.99, 1], [659.25, 2],
+              [587.33, 1], [659.25, 0.5], [783.99, 0.5], [880.00, 1.5], [783.99, 0.5],
+              [1046.50, 1], [880.00, 1], [783.99, 2],
+              [1046.50, 1], [880.00, 0.5], [783.99, 0.5], [659.25, 1], [783.99, 1],
+              [587.33, 1], [659.25, 1], [523.25, 2.5]
+            ]
+          };
+        }
+        if (melodyType === 'tet_tay') {
+          // Auld Lang Syne festive bell chime
+          return {
+            beat: 0.34,
+            notes: [
+              [392.00, 1], [523.25, 1.5], [523.25, 0.5], [523.25, 1], [659.25, 1],
+              [587.33, 1.5], [523.25, 0.5], [587.33, 1], [659.25, 1],
+              [523.25, 1], [523.25, 1], [659.25, 1], [783.99, 1], [880.00, 3],
+              [880.00, 1], [783.99, 1.5], [659.25, 0.5], [659.25, 1], [523.25, 1],
+              [587.33, 1.5], [523.25, 0.5], [587.33, 1], [659.25, 1], [523.25, 2.5]
+            ]
+          };
+        }
+        if (melodyType === 'national') {
+          // Upbeat triumphant fanfare march
+          return {
+            beat: 0.28,
+            notes: [
+              [523.25, 0.75], [659.25, 0.25], [783.99, 1.5], [783.99, 0.5],
+              [880.00, 1], [783.99, 1], [659.25, 1.5], [523.25, 0.5],
+              [587.33, 1], [659.25, 1], [783.99, 2],
+              [783.99, 0.75], [880.00, 0.25], [1046.50, 1.5], [880.00, 0.5],
+              [783.99, 1], [659.25, 1], [783.99, 1], [1046.50, 2.5]
+            ]
+          };
+        }
+        if (melodyType === 'trung_thu') {
+          // Playful Mid-Autumn lantern pentatonic chime
+          return {
+            beat: 0.27,
+            notes: [
+              [783.99, 1], [659.25, 1], [783.99, 1], [880.00, 1],
+              [783.99, 1], [659.25, 1], [587.33, 2],
+              [523.25, 1], [587.33, 1], [659.25, 1], [783.99, 1],
+              [659.25, 1], [587.33, 1], [523.25, 2.5]
+            ]
+          };
+        }
+        // Warm melodic waltz (8/3, 20/10, 20/11)
+        return {
+          beat: 0.34,
+          notes: [
+            [523.25, 1], [659.25, 1], [783.99, 1], [880.00, 2], [783.99, 1],
+            [698.46, 1], [659.25, 1], [587.33, 1], [659.25, 3],
+            [587.33, 1], [659.25, 1], [698.46, 1], [783.99, 2], [659.25, 1],
+            [587.33, 1.5], [523.25, 0.5], [587.33, 1], [523.25, 2.5]
+          ]
+        };
+      }
+
+      function playHolidayCycle(ctx, melodyType) {
+        if (!holidayMusicPlaying || !ctx || ctx.state === 'closed') return;
+        const spec = getHolidayMelodyNotes(melodyType);
+        let t = ctx.currentTime + 0.05;
+        let total = 0.05;
+        spec.notes.forEach(function (n) {
+          const freq = n[0];
+          const dur = n[1] * spec.beat;
+          const osc = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const g2 = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(freq * 2, t);
+          g2.gain.setValueAtTime(0.10, t);
+
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(0.095, t + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.0008, t + Math.max(0.18, dur * 1.12));
+
+          osc.connect(gain);
+          osc2.connect(g2);
+          g2.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          osc2.start(t);
+          osc.stop(t + Math.max(0.2, dur * 1.18));
+          osc2.stop(t + Math.max(0.2, dur * 1.18));
+          t += dur;
+          total += dur;
+        });
+        const timer = setTimeout(function () {
+          if (holidayMusicPlaying && holidayAudioCtx === ctx) {
+            playHolidayCycle(ctx, melodyType);
+          }
+        }, Math.round((total + 1.2) * 1000));
+        holidayMusicTimers.push(timer);
+      }
+
+      function startHolidayMusic(holiday) {
+        if (!holiday) return;
+        if (document.getElementById('bday-overlay')) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        stopHolidayMusic();
+        try {
+          const ctx = new AudioCtx();
+          holidayAudioCtx = ctx;
+          holidayMusicId = holiday.id;
+          const begin = function () {
+            if (holidayAudioCtx !== ctx) return;
+            holidayMusicPlaying = true;
+            const btn = document.getElementById('btn-holiday-music');
+            if (btn) btn.innerHTML = '🔊';
+            playHolidayCycle(ctx, holiday.melody);
+          };
+          if (ctx.state === 'suspended') {
+            ctx.resume().then(function () {
+              if (ctx.state === 'running') begin();
+            }).catch(function () {});
+          } else {
+            begin();
+          }
+        } catch (e) {}
+      }
+
+      function renderHolidayParticlesHtml(holiday) {
+        if (!holiday || !holiday.particles) return '';
+        const spots = [
+          { left: '6%', dur: '5.2s', delay: '0s', size: '12px' },
+          { left: '22%', dur: '6.4s', delay: '1.1s', size: '13px' },
+          { left: '41%', dur: '5.8s', delay: '2.3s', size: '11px' },
+          { left: '60%', dur: '6.8s', delay: '0.6s', size: '13px' },
+          { left: '78%', dur: '5.5s', delay: '1.8s', size: '12px' },
+          { left: '91%', dur: '6.1s', delay: '2.9s', size: '11px' }
+        ];
+        return spots.map(function (sp, idx) {
+          const glyph = holiday.particles[idx % holiday.particles.length];
+          return '<span class="holiday-particle" style="left:' + sp.left + ';animation-duration:' + sp.dur + ';animation-delay:' + sp.delay + ';font-size:' + sp.size + '">' + glyph + '</span>';
+        }).join('');
+      }
+
       function renderMemberApp(user) {
         const statsMap = computeAllMemberStats();
         let bodyHtml = '';
@@ -4391,17 +4745,29 @@
         const animClass = ui.swipeAnim || 'fade-in';
         ui.swipeAnim = 'fade-in';
 
+        const activeHoliday = getActiveVietnameseHoliday();
+        const headerStyleAttr = activeHoliday ? (' style="' + activeHoliday.bgStyle + '"') : '';
+        const headerCls = activeHoliday
+          ? 'sticky top-0 z-30 holiday-header-bg text-[#F5F0DC] px-4 py-3 flex items-center justify-between shadow-md border-b border-amber-300/40'
+          : 'sticky top-0 z-30 brand-gradient text-[#F5F0DC] px-4 py-3 flex items-center justify-between shadow-md';
+
         const html =
           '<div class="flex flex-col min-h-[100dvh]">' +
-            '<header class="sticky top-0 z-30 brand-gradient text-[#F5F0DC] px-4 py-3 flex items-center justify-between shadow-md">' +
-              '<div class="flex items-center gap-2.5 min-w-0">' +
-                '<img src="' + CLUB_LOGO_URL + '" alt="G.D.C" class="w-9 h-9 rounded-full object-cover border border-[#94C93D] bg-[#F5F0DC] shrink-0" />' +
+            '<header class="' + headerCls + '"' + headerStyleAttr + '>' +
+              (activeHoliday ? renderHolidayParticlesHtml(activeHoliday) : '') +
+              '<div class="relative z-10 flex items-center gap-2.5 min-w-0">' +
+                '<img src="' + CLUB_LOGO_URL + '" alt="G.D.C" class="w-9 h-9 rounded-full object-cover border ' + (activeHoliday ? 'border-amber-300 shadow-sm' : 'border-[#94C93D]') + ' bg-[#F5F0DC] shrink-0" />' +
                 '<div class="min-w-0">' +
                   '<div class="text-sm font-extrabold tracking-wider leading-tight truncate">G.D.C</div>' +
-                  '<div class="text-[10px] text-[#94C93D] font-medium truncate">' + escapeHtml(user.memberCode || 'Thành viên G.D.C') + ' • Vuốt ngang chuyển tab</div>' +
+                  (activeHoliday
+                    ? '<div class="text-[10px] font-extrabold truncate holiday-ribbon-text">' + escapeHtml(activeHoliday.greeting) + '</div>'
+                    : '<div class="text-[10px] text-[#94C93D] font-medium truncate">' + escapeHtml(user.memberCode || 'Thành viên G.D.C') + ' • Vuốt ngang chuyển tab</div>') +
                 '</div>' +
               '</div>' +
-              '<div class="flex items-center gap-1.5 shrink-0">' +
+              '<div class="relative z-10 flex items-center gap-1.5 shrink-0">' +
+                (activeHoliday
+                  ? '<button type="button" id="btn-holiday-music" title="Nhạc nền ngày lễ ' + escapeHtml(activeHoliday.name) + '" class="w-8 h-8 rounded-xl bg-amber-400/25 border border-amber-300/60 text-sm flex items-center justify-center">' + (holidayMusicPlaying ? '🔊' : '🔇') + '</button>'
+                  : '') +
                 '<button type="button" data-trigger-sync data-sync-indicator title="Đồng bộ Supabase" class="px-2 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-[#F5F0DC] flex items-center gap-1">' +
                   '<span class="w-1.5 h-1.5 rounded-full bg-[#94C93D]"></span><span>Cloud</span>' +
                 '</button>' +
@@ -5058,6 +5424,20 @@
         if (hdrInstall) hdrInstall.addEventListener('click', triggerInstallApp);
         const accInstall = document.getElementById('btn-account-install');
         if (accInstall) accInstall.addEventListener('click', triggerInstallApp);
+        const holidayMusicBtn = document.getElementById('btn-holiday-music');
+        if (holidayMusicBtn) {
+          holidayMusicBtn.addEventListener('click', function () {
+            const h = getActiveVietnameseHoliday();
+            if (!h) return;
+            if (holidayMusicPlaying) {
+              stopHolidayMusic();
+              showToast('Đã tắt nhạc nền ngày lễ.', 'info');
+            } else {
+              startHolidayMusic(h);
+              showToast('🎵 Đang phát nhạc nền ' + h.name + '!', 'success');
+            }
+          });
+        }
         const hdrLogout = document.getElementById('btn-header-logout');
         if (hdrLogout) hdrLogout.addEventListener('click', logoutUser);
         const logoutBtn = document.getElementById('btn-member-logout');
