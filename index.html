@@ -328,12 +328,54 @@
       60% { transform: rotate(-5deg); }
       75% { transform: rotate(0deg); }
     }
+    .fee-overlay {
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      background: radial-gradient(circle at 50% 35%, rgba(11, 74, 35, 0.56), rgba(7, 35, 18, 0.80));
+      animation: bdayFadeIn 0.35s ease both;
+      cursor: pointer;
+    }
+    .fee-card {
+      animation: feePopIn 0.52s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42), 0 0 0 2px rgba(251, 191, 36, 0.55);
+    }
+    .fee-wobble {
+      display: inline-block;
+      animation: feeWobble 1.6s ease-in-out infinite;
+    }
+    .fee-wave-word {
+      display: inline-block;
+      animation: feeWave 1.8s ease-in-out infinite;
+    }
+    .fee-tap-pulse {
+      animation: feeTapPulse 1.9s ease-in-out infinite;
+    }
+    @keyframes feePopIn {
+      0% { opacity: 0; transform: scale(0.84) translateY(26px) rotate(-2deg); }
+      70% { opacity: 1; transform: scale(1.03) translateY(-4px) rotate(0.8deg); }
+      100% { opacity: 1; transform: scale(1) translateY(0) rotate(0deg); }
+    }
+    @keyframes feeWobble {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      25% { transform: translateY(-7px) rotate(-8deg); }
+      50% { transform: translateY(0) rotate(6deg); }
+      75% { transform: translateY(-4px) rotate(-4deg); }
+    }
+    @keyframes feeWave {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+    @keyframes feeTapPulse {
+      0%, 100% { opacity: 0.78; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
   </style>
 </head>
 <body>
   <div id="app" class="app-shell"></div>
   <div id="modal-root"></div>
   <div id="birthday-root"></div>
+  <div id="fee-reminder-root"></div>
   <div id="toast-root" class="fixed top-3 left-0 right-0 mx-auto z-50 w-full max-w-[480px] px-3 pointer-events-none flex flex-col gap-2"></div>
 
   <script>
@@ -2306,9 +2348,10 @@
 
       function logoutUser() {
         closeBirthdayCelebration();
+        closeMonthlyFeeReminder(false);
         try {
           Object.keys(sessionStorage).forEach(function (k) {
-            if (k.indexOf('gdc_bday_shown_') === 0 || k.indexOf('gdc_ev_sound_') === 0) sessionStorage.removeItem(k);
+            if (k.indexOf('gdc_bday_shown_') === 0 || k.indexOf('gdc_ev_sound_') === 0 || k.indexOf('gdc_fee_rem_') === 0) sessionStorage.removeItem(k);
           });
         } catch (e) {}
         state.session.userId = null;
@@ -2674,6 +2717,7 @@
           const tr = parseTimeRangeFromString(ev.timeSlot, todayStart);
           const startTs = tr.startTs !== null ? tr.startTs : todayStart;
           const endTs = tr.endTs !== null ? tr.endTs : (todayStart + 86399000);
+          if (ev.status !== 'ongoing' && now > endTs) return;
           const isLive = ev.status === 'ongoing' || (tr.startTs !== null && now >= (startTs - 15 * 60000) && now <= endTs);
           const minsUntil = tr.startTs !== null ? Math.ceil((startTs - now) / 60000) : null;
           const isSoon = !isLive && minsUntil !== null && minsUntil > 0 && minsUntil <= 60;
@@ -2699,6 +2743,7 @@
           const tr = parseTimeRangeFromString(timeSrc, todayStart);
           const startTs = tr.startTs !== null ? tr.startTs : info.ts;
           const endTs = tr.endTs !== null ? tr.endTs : (todayStart + 86399000);
+          if (now > endTs) return;
           const isLive = tr.startTs !== null && now >= (startTs - 15 * 60000) && now <= endTs;
           const minsUntil = tr.startTs !== null ? Math.ceil((startTs - now) / 60000) : null;
           const isSoon = !isLive && minsUntil !== null && minsUntil > 0 && minsUntil <= 60;
@@ -2932,11 +2977,11 @@
         );
       }
 
-      function isEventExpiredAfterOneDay(dayStart, timeText, nowMs) {
+      function isEventExpiredNow(dayStart, timeText, nowMs) {
         if (dayStart === null || dayStart === undefined || isNaN(dayStart)) return false;
         const tr = parseTimeRangeFromString(timeText, dayStart);
         const endTs = tr.endTs !== null ? tr.endTs : (dayStart + 86399000);
-        return nowMs > (endTs + 86400000);
+        return nowMs > endTs;
       }
 
       function renderUnifiedHomeAnnouncements(user) {
@@ -2951,7 +2996,7 @@
           const evDayStart = mDate
             ? new Date(parseInt(mDate[1], 10), parseInt(mDate[2], 10) - 1, parseInt(mDate[3], 10)).getTime()
             : null;
-          if (ev.status !== 'ongoing' && evDayStart !== null && isEventExpiredAfterOneDay(evDayStart, ev.timeSlot, nowMs)) {
+          if (ev.status !== 'ongoing' && evDayStart !== null && isEventExpiredNow(evDayStart, ev.timeSlot, nowMs)) {
             return;
           }
           const isUpcoming = (ts !== Number.MAX_SAFE_INTEGER && ts >= todayStart) || ev.status === 'ongoing';
@@ -2969,7 +3014,7 @@
           if (info) {
             const sched = String(a.schedule || '');
             const timeSrc = String(a.eventTimeStart || '').trim() || (sched.indexOf('•') !== -1 ? sched.split('•').slice(1).join(' ') : '');
-            if (isEventExpiredAfterOneDay(info.dayStart, timeSrc, nowMs)) {
+            if (isEventExpiredNow(info.dayStart, timeSrc, nowMs)) {
               return;
             }
           }
@@ -4444,6 +4489,7 @@
         return (
           renderProfileAlertBanner(user) +
           renderTodayBirthdayBanner(user) +
+          renderMonthlyFeeHomePill(user) +
           renderTodayEventSpotlight(user) +
 
           '<div class="brand-gradient court-pattern rounded-3xl p-5 text-[#F5F0DC] shadow-xl border border-[#94C93D]/40 mb-4">' +
@@ -4675,6 +4721,12 @@
         document.querySelectorAll('[data-open-birthday-card]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             openBirthdayCelebration(currentUser, true);
+          });
+        });
+        document.querySelectorAll('[data-open-fee-reminder]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            ui.memberTab = 'fund';
+            render();
           });
         });
         document.querySelectorAll('[data-play-event-chime]').forEach(function (btn) {
@@ -6484,6 +6536,130 @@
         );
       }
 
+      function isMemberMonthlyFeeDue(user, refDate) {
+        if (!user || user.role !== 'member' || user.status !== 'active') return false;
+        const d = refDate || new Date();
+        if (d.getDate() < 5) return false;
+        const mk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        const paidMap = (state.fundMonthlyPaid && state.fundMonthlyPaid[mk]) || {};
+        return !paidMap[user.id];
+      }
+
+      function renderMonthlyFeeHomePill(user) {
+        if (!isMemberMonthlyFeeDue(user)) return '';
+        const d = new Date();
+        const mmYYYY = String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+        return (
+          '<button type="button" data-open-fee-reminder class="w-full text-left mb-3.5 p-3 rounded-2xl bg-gradient-to-r from-[#FFF7E6] via-[#FFFDF2] to-[#F3FCE4] border-2 border-amber-300/80 shadow-sm flex items-center justify-between gap-2.5 active:scale-[0.99] transition-transform">' +
+            '<div class="flex items-center gap-2.5 min-w-0">' +
+              '<span class="w-9 h-9 rounded-xl bg-amber-400 text-[#073317] text-lg flex items-center justify-center shrink-0 shadow-sm">🪙</span>' +
+              '<div class="min-w-0">' +
+                '<div class="text-[10px] font-extrabold uppercase tracking-wide text-amber-700">Nhắc nhẹ quỹ tháng ' + mmYYYY + '</div>' +
+                '<div class="text-xs font-bold text-[#073317] leading-snug">Đang chờ Thủ quỹ G.D.C xác nhận đóng phí</div>' +
+              '</div>' +
+            '</div>' +
+            '<span class="px-2.5 py-1.5 rounded-xl bg-[#0B4A23] text-[#94C93D] text-[10px] font-extrabold shrink-0 whitespace-nowrap">Xem quỹ →</span>' +
+          '</button>'
+        );
+      }
+
+      function closeMonthlyFeeReminder(goToFund) {
+        const root = document.getElementById('fee-reminder-root');
+        if (root) root.innerHTML = '';
+        if (!document.getElementById('bday-overlay')) {
+          const appEl = document.getElementById('app');
+          if (appEl) appEl.classList.remove('bday-blur-bg');
+        }
+        if (goToFund) {
+          ui.memberTab = 'fund';
+          render();
+        }
+      }
+
+      function openMonthlyFeeReminder(user, forceOpen) {
+        if (!user) return;
+        if (!forceOpen && !isMemberMonthlyFeeDue(user)) return;
+        if (!forceOpen && document.getElementById('bday-overlay')) return;
+
+        const d = new Date();
+        const mk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        const mmYYYY = String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+        const seenKey = 'gdc_fee_rem_' + mk + '_' + user.id;
+        if (!forceOpen) {
+          try {
+            if (sessionStorage.getItem(seenKey) === '1') return;
+            sessionStorage.setItem(seenKey, '1');
+          } catch (e) {}
+        }
+
+        const root = document.getElementById('fee-reminder-root');
+        if (!root) return;
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.classList.add('bday-blur-bg');
+
+        const displayName = (user.profile && (user.profile.nickname || user.profile.fullName)) || user.username;
+        const waveTitle = ['Ê', 'BỒ', 'ƠI,', 'MÙNG', '5', 'ĐẾN', 'RỒI!'].map(function (w, i) {
+          return '<span class="fee-wave-word mx-0.5" style="animation-delay:' + (i * 0.11).toFixed(2) + 's">' + w + '</span>';
+        }).join('');
+
+        root.innerHTML =
+          '<div id="fee-overlay" class="fee-overlay fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">' +
+            '<div class="fee-card relative w-full max-w-[370px] rounded-[28px] bg-gradient-to-b from-[#0D5A2A]/95 via-[#073317]/95 to-[#052410]/95 border border-amber-300/70 p-6 text-center text-[#F5F0DC]">' +
+              '<div class="flex items-center justify-center gap-2 mb-3">' +
+                '<img src="' + CLUB_LOGO_URL + '" alt="G.D.C" class="w-8 h-8 rounded-full bg-white p-0.5 shadow" />' +
+                '<span class="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/60 text-amber-200 text-[10px] font-extrabold tracking-widest uppercase">G.D.C • Quỹ tháng ' + mmYYYY + '</span>' +
+              '</div>' +
+
+              '<div class="text-4xl mb-2 select-none">' +
+                '<span class="fee-wobble">🪙</span> <span class="fee-wobble" style="animation-delay:0.25s">🏓</span> <span class="fee-wobble" style="animation-delay:0.5s">😜</span>' +
+              '</div>' +
+
+              '<div class="text-xl sm:text-2xl font-black text-[#FFD700] tracking-wide leading-tight mb-3 drop-shadow">' +
+                waveTitle +
+              '</div>' +
+
+              '<div class="bg-white/10 rounded-2xl p-3.5 border border-white/15 mb-4 space-y-1.5">' +
+                '<div class="text-sm font-extrabold text-[#94C93D]">Alo ' + escapeHtml(displayName) + ' ơi~ 👋</div>' +
+                '<p class="text-xs sm:text-[13px] text-[#F5F0DC]/95 leading-relaxed">' +
+                  'Bóng trên sân bay vù vù, chỉ có <strong>quỹ CLB tháng ' + mmYYYY + '</strong> là đang... ngủ quên xíu thôi! Chuyển nhẹ cho <strong>Thủ quỹ G.D.C</strong> để nhận xác nhận và tắt màn hình nhắc khéo này nha! 💸✨' +
+                '</p>' +
+              '</div>' +
+
+              '<div class="space-y-2">' +
+                '<button type="button" id="btn-fee-enter-app" class="w-full py-3 rounded-2xl bg-gradient-to-r from-[#94C93D] via-[#B4E356] to-[#FFD700] text-[#073317] font-extrabold text-sm shadow-lg active:scale-[0.98] transition-transform">' +
+                  'Chạm để vào sân ngay 🏓' +
+                '</button>' +
+                '<button type="button" id="btn-fee-goto-fund" class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15 text-amber-200 text-xs font-bold border border-white/15">' +
+                  'Xem tình trạng Quỹ CLB →' +
+                '</button>' +
+              '</div>' +
+
+              '<div class="fee-tap-pulse text-[10px] text-[#F5F0DC]/70 mt-3 font-semibold">👆 Chạm bất kỳ đâu trên màn hình để vào Trang chủ</div>' +
+            '</div>' +
+          '</div>';
+
+        const overlay = document.getElementById('fee-overlay');
+        if (overlay) {
+          overlay.addEventListener('click', function () {
+            closeMonthlyFeeReminder(false);
+          });
+        }
+        const btnEnter = document.getElementById('btn-fee-enter-app');
+        if (btnEnter) {
+          btnEnter.addEventListener('click', function (e) {
+            e.stopPropagation();
+            closeMonthlyFeeReminder(false);
+          });
+        }
+        const btnFund = document.getElementById('btn-fee-goto-fund');
+        if (btnFund) {
+          btnFund.addEventListener('click', function (e) {
+            e.stopPropagation();
+            closeMonthlyFeeReminder(true);
+          });
+        }
+      }
+
       function closeBirthdayCelebration() {
         stopBirthdayMusic();
         if (birthdayFireworksRaf) {
@@ -6713,6 +6889,7 @@
         const onHome = (user.role === 'member' && ui.memberTab === 'home') || (user.role === 'admin' && ui.adminTab === 'dashboard');
         if (!onHome) return;
         openBirthdayCelebration(user, false);
+        openMonthlyFeeReminder(user, false);
         maybeTriggerTodayEventSound(user);
         if (!eventAlertLiveCheckTimer) {
           eventAlertLiveCheckTimer = setInterval(function () {
