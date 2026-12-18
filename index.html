@@ -409,6 +409,8 @@
   <div id="modal-root"></div>
   <div id="birthday-root"></div>
   <div id="fee-reminder-root"></div>
+  <div id="error-survey-root"></div>
+  <div id="coach-card-root"></div>
   <div id="toast-root" class="fixed top-3 left-0 right-0 mx-auto z-50 w-full max-w-[480px] px-3 pointer-events-none flex flex-col gap-2"></div>
 
   <script>
@@ -731,6 +733,8 @@
           fundMonthlyPaid: {}, // { 'YYYY-MM': { userId: true } }
           clubEvents: [], // { id, name, date, status: 'active'|'completed', createdAt }
           clubCharter: Object.assign({}, DEFAULT_CLUB_CHARTER),
+          coachingNotes: {},
+          errorLogs: {}, // { userId: { "YYYY-MM-DD": { status: "played"|"rest", errors: [id], note: "", matchCount: 0, updatedAt: "" } } }
           matches: [], // { id, format: 'singles'|'doubles', category: 'daily'|'event', eventId, eventName, teamA: [uid], teamB: [uid], scoreA: null|num, scoreB: null|num, status: 'scheduled'|'pending'|'approved'|'rejected', submittedBy, rejectionReason, createdAt, approvedAt }
           session: { userId: null }
         };
@@ -757,6 +761,8 @@
           if (!Array.isArray(parsed.clubEvents)) parsed.clubEvents = [];
           if (!Array.isArray(parsed.matches)) parsed.matches = [];
           if (!parsed.clubCharter || typeof parsed.clubCharter !== 'object') parsed.clubCharter = Object.assign({}, DEFAULT_CLUB_CHARTER);
+          if (!parsed.coachingNotes || typeof parsed.coachingNotes !== 'object') parsed.coachingNotes = {};
+          if (!parsed.errorLogs || typeof parsed.errorLogs !== 'object') parsed.errorLogs = {};
           if (!parsed.session) parsed.session = { userId: null };
           return parsed;
         } catch (e) {
@@ -805,6 +811,8 @@
           fundMonthlyPaid: state.fundMonthlyPaid,
           clubEvents: state.clubEvents,
           clubCharter: getClubCharter(),
+          coachingNotes: (state.coachingNotes && typeof state.coachingNotes === 'object') ? state.coachingNotes : {},
+          errorLogs: (state.errorLogs && typeof state.errorLogs === 'object') ? state.errorLogs : {},
           matches: state.matches,
           lastDeviceId: cloudSync.deviceId
         };
@@ -1055,6 +1063,8 @@
         state.clubEvents = Array.isArray(payload.clubEvents) ? payload.clubEvents : [];
         state.matches = Array.isArray(payload.matches) ? payload.matches : [];
         if (payload.clubCharter && typeof payload.clubCharter === 'object') { state.clubCharter = payload.clubCharter; }
+        if (payload.coachingNotes && typeof payload.coachingNotes === 'object') { state.coachingNotes = payload.coachingNotes; }
+        if (payload.errorLogs && typeof payload.errorLogs === 'object') { state.errorLogs = payload.errorLogs; }
         state.session = currentSession;
         if (updatedAt) cloudSync.localUpdatedAt = updatedAt;
         cloudSync.stateVersion++;
@@ -4958,6 +4968,8 @@
 
           renderDailyParticipationWidget(st) +
 
+          renderMemberCoachCard(user, statsMap) +
+
           renderMvpHallOfFame(statsMap) +
 
           (getClubCharter().showOnHome
@@ -5689,6 +5701,564 @@
         refreshIcons();
       }
 
+      // ============================================================
+      // ADMIN HEAD COACH — PRIVATE ANALYTICS & MEMBER COACHING
+      // ============================================================
+      const SKILL_ROADMAP_TIERS = [
+        {
+          tier: 1,
+          label: 'Bậc 1 • Nhập môn (2.0 – 2.75)',
+          minRating: 0,
+          skills: [
+            { id: 't1_serve', text: 'Giao & trả bóng sâu ổn định vào cuối sân' },
+            { id: 't1_rules', text: 'Thuộc luật 2 nảy & kiểm soát chân vạch bếp (NVZ)' },
+            { id: 't1_rally', text: 'Giữ nhịp bóng qua lại trên 6 chạm không tự hỏng' },
+            { id: 't1_ready', text: 'Tư thế chuẩn bị sẵn sàng & cầm vợt cơ bản' }
+          ]
+        },
+        {
+          tier: 2,
+          label: 'Bậc 2 • Phong trào vững (2.75 – 3.50)',
+          minRating: 2.75,
+          skills: [
+            { id: 't2_drop', text: 'Chủ động cú thứ 3 (Third-shot drop / drive có kiểm soát)' },
+            { id: 't2_nvz', text: 'Di chuyển lên sát vạch bếp đồng bộ cùng đồng đội' },
+            { id: 't2_dink', text: 'Dink ổn định sang trái/phải không bật cao' },
+            { id: 't2_unforced', text: 'Giảm lỗi đánh rúc lưới & ra ngoài ở bóng dễ' }
+          ]
+        },
+        {
+          tier: 3,
+          label: 'Bậc 3 • Khá & Chiến thuật (3.50 – 4.25)',
+          minRating: 3.5,
+          skills: [
+            { id: 't3_reset', text: 'Reset bóng mạnh êm vào khu vực bếp (block & mềm tay)' },
+            { id: 't3_speedup', text: 'Chọn đúng thời điểm tăng tốc (Speed-up) & phản đòn' },
+            { id: 't3_cover', text: 'Phối hợp bọc lót giữa sân & che góc đánh đôi' },
+            { id: 't3_target', text: 'Khai thác điểm yếu trái tay & khoảng trống đối thủ' }
+          ]
+        },
+        {
+          tier: 4,
+          label: 'Bậc 4 • Nâng cao / Nòng cốt (4.25+)',
+          minRating: 4.25,
+          skills: [
+            { id: 't4_pattern', text: 'Xây dựng chuỗi chiến thuật 3–4 chạm chủ động' },
+            { id: 't4_clutch', text: 'Bản lĩnh tâm lý & độ ổn định ở điểm quyết định (9–11)' },
+            { id: 't4_read', text: 'Đọc ý đồ sớm & thay đổi nhịp độ linh hoạt trong giải' },
+            { id: 't4_lead', text: 'Dẫn dắt nhịp đánh đôi & hỗ trợ chiến thuật cho đồng đội' }
+          ]
+        }
+      ];
+
+      function getTierByRating(rating) {
+        const r = Number(rating) || 3.0;
+        if (r >= 4.25) return SKILL_ROADMAP_TIERS[3];
+        if (r >= 3.5) return SKILL_ROADMAP_TIERS[2];
+        if (r >= 2.75) return SKILL_ROADMAP_TIERS[1];
+        return SKILL_ROADMAP_TIERS[0];
+      }
+
+      function analyzeMemberForAdmin(uid, statsMap) {
+        const u = getUserById(uid);
+        const st = (statsMap && statsMap[uid]) || { rating: 3.0, totalPoints: 0, wins: 0, losses: 0, matches: 0, winRate: 0, dailyMatches: 0, activeDays: 0 };
+        const nowMs = Date.now();
+        const weekAgoMs = nowMs - 7 * 86400000;
+
+        let weekMatches = 0, weekWins = 0, weekLosses = 0;
+        let closeLosses = 0, heavyLosses = 0, closeWins = 0;
+        let singlesW = 0, singlesL = 0, doublesW = 0, doublesL = 0;
+        let lastMatchMs = 0;
+        const weekDaySet = {};
+        const partnerStats = {};
+
+        const approvedUserMatches = state.matches
+          .filter(function (m) {
+            if (m.status !== 'approved') return false;
+            return (Array.isArray(m.teamA) && m.teamA.indexOf(uid) !== -1) ||
+                   (Array.isArray(m.teamB) && m.teamB.indexOf(uid) !== -1);
+          })
+          .sort(function (a, b) {
+            return String(b.matchTime || b.approvedAt || b.createdAt || '').localeCompare(String(a.matchTime || a.approvedAt || a.createdAt || ''));
+          });
+
+        approvedUserMatches.forEach(function (m) {
+          const ts = new Date(m.matchTime || m.approvedAt || m.createdAt || 0).getTime();
+          if (ts > lastMatchMs) lastMatchMs = ts;
+          const inA = (m.teamA || []).indexOf(uid) !== -1;
+          const sA = Number(m.scoreA || 0);
+          const sB = Number(m.scoreB || 0);
+          const won = inA ? (sA > sB) : (sB > sA);
+          const margin = Math.abs(sA - sB);
+
+          if (m.format === 'singles') {
+            if (won) singlesW++; else singlesL++;
+          } else {
+            if (won) doublesW++; else doublesL++;
+            const myTeam = inA ? (m.teamA || []) : (m.teamB || []);
+            myTeam.forEach(function (pid) {
+              if (pid === uid) return;
+              if (!partnerStats[pid]) partnerStats[pid] = { wins: 0, total: 0 };
+              partnerStats[pid].total++;
+              if (won) partnerStats[pid].wins++;
+            });
+          }
+
+          if (ts >= weekAgoMs) {
+            weekMatches++;
+            if (won) {
+              weekWins++;
+              if (margin <= 2) closeWins++;
+            } else {
+              weekLosses++;
+              if (margin <= 2) closeLosses++;
+              if (margin >= 6) heavyLosses++;
+            }
+            const dk = getLocalDateKey(new Date(ts));
+            if (dk) weekDaySet[dk] = true;
+          }
+        });
+
+        let recentLossStreak = 0;
+        for (let i = 0; i < approvedUserMatches.length; i++) {
+          const m = approvedUserMatches[i];
+          const inA = (m.teamA || []).indexOf(uid) !== -1;
+          const won = inA ? (Number(m.scoreA || 0) > Number(m.scoreB || 0)) : (Number(m.scoreB || 0) > Number(m.scoreA || 0));
+          if (!won) recentLossStreak++; else break;
+        }
+
+        const daysSinceLast = lastMatchMs > 0 ? Math.floor((nowMs - lastMatchMs) / 86400000) : null;
+        const weekDays = Object.keys(weekDaySet).length;
+
+        let bestPartner = null;
+        Object.keys(partnerStats).forEach(function (pid) {
+          const ps = partnerStats[pid];
+          if (ps.total < 1) return;
+          const rate = ps.wins / ps.total;
+          if (!bestPartner || rate > bestPartner.rate || (rate === bestPartner.rate && ps.total > bestPartner.total)) {
+            bestPartner = { id: pid, name: getUserDisplayName(pid), wins: ps.wins, total: ps.total, rate: rate };
+          }
+        });
+
+        let statusGroup = 'steady';
+        let statusLabel = 'Ổn định';
+        let statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-[#0B4A23]">Ổn định</span>';
+        if (daysSinceLast === null || daysSinceLast >= 8) {
+          statusGroup = 'inactive';
+          statusLabel = daysSinceLast === null ? 'Chưa có trận' : ('Nghỉ ' + daysSinceLast + ' ngày');
+          statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600">💤 ' + statusLabel + '</span>';
+        } else if (recentLossStreak >= 3 || heavyLosses >= 2 || closeLosses >= 2) {
+          statusGroup = 'needs_support';
+          statusLabel = 'Cần kèm cặp';
+          statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">🎯 Cần kèm cặp</span>';
+        } else if (weekMatches >= 3 && (weekWins / weekMatches) >= 0.6) {
+          statusGroup = 'rising';
+          statusLabel = 'Tiến bộ nhanh';
+          statusBadge = '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#94C93D]/30 text-[#073317]">🚀 Tiến bộ nhanh</span>';
+        }
+
+        // Draft coaching suggestions FOR Admin to review & personalize
+        const name = (u && u.profile && (u.profile.nickname || u.profile.fullName)) || 'Thành viên';
+        const tierObj = getTierByRating(st.rating);
+        let draftSummary = '';
+        let draftFocus = '';
+        let draftDrills = '';
+
+        if (weekMatches === 0) {
+          draftSummary = 'Tuần qua ' + name + ' chưa ghi nhận trận đấu nào trên hệ thống G.D.C (điểm trình hiện tại ' + st.rating.toFixed(2) + ').';
+          draftFocus = 'Duy trì nhịp ra sân 2–3 buổi/tuần, khởi động nhẹ nhàng và ưu tiên đánh đôi cân trình để lấy lại cảm giác bóng.';
+          draftDrills = '• 10 phút Dink chéo sân làm nóng tay\n• 10 phút giao & trả bóng sâu ổn định';
+        } else if (closeLosses >= 2) {
+          draftSummary = 'Tuần qua ' + name + ' đánh ' + weekMatches + ' trận (' + weekWins + 'T-' + weekLosses + 'B), trong đó có ' + closeLosses + ' trận thua sát nút (cách biệt ≤ 2 điểm). Nền tảng kỹ thuật rất tốt, chỉ cần thêm sự chắc chắn ở 2 điểm cuối.';
+          draftFocus = 'Giữ nhịp chậm và an toàn ở giai đoạn 8–10 điểm; ưu tiên đánh bóng thấp vào giữa sân thay vì mạo hiểm kết thúc sớm.';
+          draftDrills = '• Drill Reset bóng mạnh tại vạch bếp (15 quả liên tiếp)\n• Tình huống giả lập tỷ số 9–9 (chỉ ghi điểm khi lên đủ 2 người ở bếp)';
+        } else if (heavyLosses >= 2 || recentLossStreak >= 3) {
+          draftSummary = 'Tuần qua ' + name + ' gặp chuỗi trận khó (' + weekWins + 'T-' + weekLosses + 'B, ' + heavyLosses + ' trận cách biệt sâu). Cần củng cố khâu trả bóng sâu và chuyển trạng thái lên lưới.';
+          draftFocus = 'Tập trung 1 mục tiêu duy nhất: đưa cú trả bóng sâu về cuối sân và thực hiện cú thứ 3 (Drop) mềm mại trước khi tiến lên bếp.';
+          draftDrills = '• 15 phút tập Third-shot Drop từ vạch cuối sân\n• Ghép cặp cùng thành viên nòng cốt để giữ nhịp đánh đôi';
+        } else if (statusGroup === 'rising') {
+          draftSummary = 'Phong độ tuần này của ' + name + ' rất ấn tượng: ' + weekWins + 'T-' + weekLosses + 'B qua ' + weekDays + ' ngày ra sân' + (bestPartner ? ' (rất ăn ý khi đánh đôi cùng ' + bestPartner.name + ')' : '') + '.';
+          draftFocus = 'Thử sức với đối thủ trình nhỉnh hơn 0.25–0.5 và chủ động điều tiết nhịp Dink – Speed-up để bứt phá lên bậc tiếp theo.';
+          draftDrills = '• Drill Dink chéo đổi hướng tạo khoảng trống\n• Phản đòn nhanh (Counter-attack) tại vạch bếp';
+        } else {
+          draftSummary = 'Tuần qua ' + name + ' duy trì phong độ ổn định với ' + weekMatches + ' trận (' + weekWins + 'T-' + weekLosses + 'B, ' + weekDays + ' ngày ra sân).';
+          draftFocus = 'Giảm lỗi tự đánh hỏng ở các pha bóng trung tính và đồng bộ bước di chuyển ngang với đồng đội trên lưới.';
+          draftDrills = '• 10 phút Dink 20 chạm không lỗi\n• 10 phút kiểm soát bóng tầm trung (Transition zone reset)';
+        }
+
+        const errorAnalytics = getMemberErrorAnalytics(u.id);
+        if (errorAnalytics.topErrors.length > 0) {
+          const topErrNames = errorAnalytics.topErrors.slice(0, 2).map(function (e) { return e.label + ' (' + e.count + ' buổi)'; }).join(', ');
+          draftSummary += ' Lỗi tự ghi nhận nhiều nhất 30 ngày qua: ' + topErrNames + '.';
+        }
+
+        return {
+          errorAnalytics: errorAnalytics,
+          user: u,
+          stats: st,
+          tierObj: tierObj,
+          weekMatches: weekMatches,
+          weekWins: weekWins,
+          weekLosses: weekLosses,
+          weekDays: weekDays,
+          closeLosses: closeLosses,
+          heavyLosses: heavyLosses,
+          closeWins: closeWins,
+          recentLossStreak: recentLossStreak,
+          daysSinceLast: daysSinceLast,
+          singlesW: singlesW,
+          singlesL: singlesL,
+          doublesW: doublesW,
+          doublesL: doublesL,
+          bestPartner: bestPartner,
+          statusGroup: statusGroup,
+          statusLabel: statusLabel,
+          statusBadge: statusBadge,
+          draftSummary: draftSummary,
+          draftFocus: draftFocus,
+          draftDrills: draftDrills
+        };
+      }
+
+      function renderAdminCoachingOverview(statsMap) {
+        const activeMembers = state.users.filter(function (u) { return u.role === 'member' && u.status === 'active'; });
+        if (activeMembers.length === 0) return '';
+        const reports = activeMembers.map(function (u) { return analyzeMemberForAdmin(u.id, statsMap); });
+        const risingCount = reports.filter(function (r) { return r.statusGroup === 'rising'; }).length;
+        const supportCount = reports.filter(function (r) { return r.statusGroup === 'needs_support'; }).length;
+        const inactiveCount = reports.filter(function (r) { return r.statusGroup === 'inactive'; }).length;
+        const isFriday = (new Date().getDay() === 5);
+
+        const priorityOrder = { needs_support: 0, inactive: 1, rising: 2, steady: 3 };
+        const sorted = reports.slice().sort(function (a, b) {
+          if (priorityOrder[a.statusGroup] !== priorityOrder[b.statusGroup]) {
+            return priorityOrder[a.statusGroup] - priorityOrder[b.statusGroup];
+          }
+          return b.weekMatches - a.weekMatches;
+        });
+
+        const notesMap = (state.coachingNotes && typeof state.coachingNotes === 'object') ? state.coachingNotes : {};
+
+        return (
+          '<div class="bg-white rounded-3xl border-2 ' + (isFriday ? 'border-amber-300' : 'border-[#E5E0CE]') + ' p-4 shadow-sm mb-4 space-y-3">' +
+            '<div class="flex items-start justify-between gap-2">' +
+              '<div>' +
+                '<div class="flex items-center gap-1.5 flex-wrap">' +
+                  '<h3 class="text-sm font-extrabold text-[#073317] flex items-center gap-1.5"><i data-lucide="compass" class="w-4 h-4 text-[#0B4A23]"></i> Tư vấn &amp; Lộ trình (Riêng Admin)</h3>' +
+                  (isFriday ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">📅 Thứ Sáu • Lịch tổng hợp tuần</span>' : '') +
+                '</div>' +
+                '<p class="text-[11px] text-gray-500 mt-0.5">Số liệu phân tích chỉ hiển thị cho Admin xem, biên tập và gửi tư vấn riêng cho từng hội viên.</p>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="grid grid-cols-3 gap-2 text-center">' +
+              '<div class="p-2 rounded-2xl bg-amber-50 border border-amber-200/70"><div class="text-base font-extrabold text-amber-700">' + supportCount + '</div><div class="text-[10px] font-bold text-amber-900">Cần kèm cặp</div></div>' +
+              '<div class="p-2 rounded-2xl bg-[#F4FCE3] border border-[#94C93D]/40"><div class="text-base font-extrabold text-[#0B4A23]">' + risingCount + '</div><div class="text-[10px] font-bold text-[#073317]">Tiến bộ nhanh</div></div>' +
+              '<div class="p-2 rounded-2xl bg-gray-50 border border-gray-200"><div class="text-base font-extrabold text-gray-700">' + inactiveCount + '</div><div class="text-[10px] font-bold text-gray-600">Giảm ra sân</div></div>' +
+            '</div>' +
+
+            '<div class="space-y-2 max-h-64 overflow-y-auto pr-0.5">' +
+              sorted.slice(0, 8).map(function (r) {
+                const note = notesMap[r.user.id];
+                const dMode = note && note.deliveryMode ? note.deliveryMode : (note && note.sentToMember ? 'home' : '');
+                const deliveryBadge = dMode === 'home'
+                  ? '<span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[9px] font-bold">✅ Đã gửi Trang chủ</span>'
+                  : (dMode === 'zalo'
+                    ? '<span class="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[9px] font-bold">📋 Đã copy Zalo</span>'
+                    : (dMode === 'saved_only'
+                      ? '<span class="px-1.5 py-0.5 rounded-md bg-gray-100 text-gray-600 text-[9px] font-bold">💾 Lưu không gửi</span>'
+                      : '<span class="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[9px] font-bold">⏳ Chờ Admin duyệt</span>'));
+                return (
+                  '<div class="p-2.5 rounded-2xl bg-[#FAF8F0] border border-[#E5E0CE] flex items-center justify-between gap-2">' +
+                    '<div class="min-w-0 flex-1">' +
+                      '<div class="flex items-center gap-1.5 flex-wrap">' +
+                        '<span class="text-xs font-extrabold text-[#073317] leading-snug">' + escapeHtml(r.user.profile.fullName || r.user.username) + '</span>' +
+                        r.statusBadge +
+                        deliveryBadge +
+                      '</div>' +
+                      '<div class="text-[10px] text-gray-500 mt-0.5">Trình ' + r.stats.rating.toFixed(2) + ' • 7 ngày: ' + r.weekWins + 'T-' + r.weekLosses + 'B' + (r.closeLosses > 0 ? ' (' + r.closeLosses + ' thua sát nút)' : '') + ((r.errorAnalytics && r.errorAnalytics.restDays30 > 0) ? ' • Nghỉ ' + r.errorAnalytics.restDays30 + ' buổi' : '') + '</div>' +
+                      ((r.errorAnalytics && r.errorAnalytics.topErrors && r.errorAnalytics.topErrors.length > 0)
+                        ? '<div class="text-[10px] text-rose-700 font-bold mt-0.5 truncate">⚠️ Hay gặp: ' + escapeHtml(r.errorAnalytics.topErrors[0].label) + ' (×' + r.errorAnalytics.topErrors[0].count + ')</div>'
+                        : '') +
+                    '</div>' +
+                    '<button type="button" data-open-admin-coach="' + r.user.id + '" class="px-2.5 py-1.5 rounded-xl bg-[#0B4A23] text-[#94C93D] text-[11px] font-extrabold shrink-0">Tư vấn →</button>' +
+                  '</div>'
+                );
+              }).join('') +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function openAdminCoachingModal(uid, statsMap) {
+        const rep = analyzeMemberForAdmin(uid, statsMap);
+        if (!rep || !rep.user) return;
+        const u = rep.user;
+        if (!state.coachingNotes || typeof state.coachingNotes !== 'object') state.coachingNotes = {};
+        const existing = state.coachingNotes[uid] || {};
+        const curTier = Number(existing.tier) || rep.tierObj.tier;
+        const checkedSkills = Array.isArray(existing.skillsChecked) ? existing.skillsChecked : [];
+        const tierObj = SKILL_ROADMAP_TIERS.find(function (t) { return t.tier === curTier; }) || rep.tierObj;
+        const summaryVal = existing.summary || rep.draftSummary;
+        const focusVal = existing.focus || rep.draftFocus;
+        const drillsVal = existing.drills || rep.draftDrills;
+        const sentVal = !!existing.sentToMember;
+
+        const errAn = rep.errorAnalytics || { topErrors: [], restDays7: 0, restDays30: 0, playedLogs30: 0, recentEntries: [] };
+        const unifiedSummaryHtml =
+          '<div class="rounded-2xl bg-[#FAF8F0] border-2 border-[#0B4A23]/20 overflow-hidden">' +
+            '<div class="px-3.5 py-2.5 bg-[#0B4A23] text-[#F5F0DC] flex items-center justify-between gap-2">' +
+              '<div>' +
+                '<div class="text-[10px] font-extrabold uppercase tracking-wider text-[#94C93D]">📊 Phân tích tổng quát (Thi đấu + Lỗi • Chỉ Admin)</div>' +
+                '<div class="text-xs font-extrabold mt-0.5">' + rep.statusLabel + ' • Trình ' + rep.stats.rating.toFixed(2) + '</div>' +
+              '</div>' +
+              '<span class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[10px] font-extrabold shrink-0">🏖️ Nghỉ ' + errAn.restDays30 + ' buổi/30n</span>' +
+            '</div>' +
+
+            '<div class="p-3 space-y-2.5">' +
+              '<div class="grid grid-cols-2 gap-2 text-xs">' +
+                '<div class="p-2 rounded-xl bg-white border border-[#E5E0CE]">' +
+                  '<div class="text-[10px] text-gray-400">Phong độ 7 ngày</div>' +
+                  '<div class="text-xs font-extrabold text-[#073317] mt-0.5">' + rep.weekMatches + ' trận (' + rep.weekWins + 'T - ' + rep.weekLosses + 'B)</div>' +
+                  '<div class="text-[10px] text-[#246A34]">' + rep.weekDays + ' ngày ra sân</div>' +
+                '</div>' +
+                '<div class="p-2 rounded-xl bg-white border border-[#E5E0CE]">' +
+                  '<div class="text-[10px] text-gray-400">Đọc vị tỷ số &amp; Cặp đôi</div>' +
+                  '<div class="text-[11px] font-bold text-[#073317] mt-0.5">Sát nút: ' + rep.closeLosses + ' • Sâu: ' + rep.heavyLosses + '</div>' +
+                  '<div class="text-[10px] text-[#246A34] truncate">' + (rep.bestPartner ? ('Hợp cạ: ' + escapeHtml(rep.bestPartner.name) + ' (' + Math.round(rep.bestPartner.rate * 100) + '%)') : ('Đơn ' + rep.singlesW + 'T-' + rep.singlesL + 'B • Đôi ' + rep.doublesW + 'T-' + rep.doublesL + 'B')) + '</div>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="pt-1 border-t border-[#E5E0CE]/80">' +
+                '<div class="flex items-center justify-between mb-1">' +
+                  '<span class="text-[10px] font-extrabold uppercase tracking-wider text-[#073317]">Top lỗi lặp lại (30 ngày • 12 nhóm)</span>' +
+                  '<span class="text-[10px] text-gray-500">' + errAn.playedLogs30 + ' buổi khai lỗi</span>' +
+                '</div>' +
+                (errAn.topErrors.length > 0
+                  ? '<div class="flex flex-wrap gap-1.5">' +
+                      errAn.topErrors.slice(0, 5).map(function (e) {
+                        return '<span class="px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold">' + escapeHtml(e.label) + ' ×' + e.count + '</span>';
+                      }).join('') +
+                    '</div>'
+                  : '<div class="text-[11px] text-gray-500">Chưa có dữ liệu lỗi tự khai trong 30 ngày gần nhất.</div>') +
+              '</div>' +
+
+              (errAn.recentEntries.length > 0
+                ? '<div class="pt-1.5 border-t border-[#E5E0CE]/80 space-y-1 max-h-24 overflow-y-auto">' +
+                    '<div class="text-[10px] font-bold text-gray-400 uppercase">Nhật ký check-in gần nhất</div>' +
+                    errAn.recentEntries.slice(0, 5).map(function (en) {
+                      const dParts = String(en.dateKey || '').split('-');
+                      const dLbl = dParts.length === 3 ? (dParts[2] + '/' + dParts[1]) : en.dateKey;
+                      if (en.status === 'rest') {
+                        return '<div class="text-[10px] text-gray-500"><strong class="text-[#073317]">' + dLbl + ':</strong> 🏖️ Nghỉ thi đấu</div>';
+                      }
+                      const errTxt = (en.errors || []).map(getErrorLabelById).join(', ');
+                      return '<div class="text-[10px] text-gray-600"><strong class="text-[#073317]">' + dLbl + ':</strong> ' + escapeHtml(errTxt || 'Không tích lỗi') + (en.note ? ' <em>("' + escapeHtml(en.note) + '")</em>' : '') + '</div>';
+                    }).join('') +
+                  '</div>'
+                : '') +
+            '</div>' +
+          '</div>';
+
+        openModal(
+          '<div class="p-5 sm:p-6 space-y-3.5">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<div class="min-w-0">' +
+                '<div class="text-[10px] font-extrabold uppercase tracking-wider text-[#55962B]">Hồ sơ phân tích tổng quát (Chỉ Admin thấy)</div>' +
+                '<h3 class="text-base font-extrabold text-[#073317] leading-snug">' + escapeHtml(u.profile.fullName || u.username) + '</h3>' +
+              '</div>' +
+              '<button type="button" data-close-modal class="w-8 h-8 rounded-full bg-[#F5F0DC] text-[#0B4A23] flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>' +
+            '</div>' +
+
+            unifiedSummaryHtml +
+            '<form id="form-admin-coach" class="space-y-3">' +
+              '<div class="p-3 rounded-2xl bg-[#FAF8F0] border border-[#E5E0CE] space-y-2">' +
+                '<div class="flex items-center justify-between gap-2">' +
+                  '<label class="text-[11px] font-extrabold text-[#073317]">Lộ trình 4 bậc &amp; Checklist kỹ năng</label>' +
+                  '<select id="ac-tier" class="px-2 py-1 rounded-lg border border-[#D8D1BE] bg-white text-[11px] font-bold text-[#0B4A23]">' +
+                    SKILL_ROADMAP_TIERS.map(function (t) {
+                      return '<option value="' + t.tier + '"' + (t.tier === curTier ? ' selected' : '') + '>' + escapeHtml(t.label) + '</option>';
+                    }).join('') +
+                  '</select>' +
+                '</div>' +
+                '<div id="ac-skill-list" class="space-y-1.5">' +
+                  tierObj.skills.map(function (sk) {
+                    const isChk = checkedSkills.indexOf(sk.id) !== -1;
+                    return '<label class="flex items-start gap-2 text-xs text-gray-700"><input type="checkbox" name="ac-skill" value="' + sk.id + '"' + (isChk ? ' checked' : '') + ' class="w-4 h-4 mt-0.5 accent-[#0B4A23] shrink-0" /><span>' + escapeHtml(sk.text) + '</span></label>';
+                  }).join('') +
+                '</div>' +
+              '</div>' +
+
+              '<div class="flex items-center justify-between">' +
+                '<span class="text-[11px] font-extrabold text-[#073317]">Nội dung tư vấn riêng (Admin biên tập)</span>' +
+                '<button type="button" id="btn-ac-autofill" class="text-[11px] font-bold text-[#0B4A23] underline">Gợi ý lại từ số liệu</button>' +
+              '</div>' +
+
+              '<div>' +
+                '<label class="block text-[11px] font-semibold text-[#073317] mb-1">1. 📊 PHÂN TÍCH (Số liệu thi đấu &amp; lỗi thường gặp)</label>' +
+                '<textarea id="ac-summary" rows="2" class="input-gdc text-xs leading-relaxed" required>' + escapeHtml(summaryVal) + '</textarea>' +
+              '</div>' +
+              '<div>' +
+                '<label class="block text-[11px] font-semibold text-[#073317] mb-1">2. 🧭 ĐÁNH GIÁ (Nhận định &amp; định hướng lối chơi)</label>' +
+                '<textarea id="ac-focus" rows="2" class="input-gdc text-xs leading-relaxed" required>' + escapeHtml(focusVal) + '</textarea>' +
+              '</div>' +
+              '<div>' +
+                '<label class="block text-[11px] font-semibold text-[#073317] mb-1">3. 🎯 ĐỀ XUẤT (Bài tập cụ thể &amp; mục tiêu tuần tới)</label>' +
+                '<textarea id="ac-drills" rows="2" class="input-gdc text-xs leading-relaxed">' + escapeHtml(drillsVal) + '</textarea>' +
+              '</div>' +
+
+              '<div class="space-y-2 pt-1">' +
+                '<button type="button" id="btn-ac-send-home" class="btn-primary w-full text-xs py-2.5 flex items-center justify-center gap-1.5">🚀 Xác nhận &amp; Gửi lên Trang chủ hội viên</button>' +
+                '<div class="grid grid-cols-2 gap-2">' +
+                  '<button type="button" id="btn-ac-copy-zalo" class="py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs font-extrabold">📋 Copy gửi riêng Zalo</button>' +
+                  '<button type="button" id="btn-ac-save-only" class="py-2.5 rounded-xl bg-[#F5F0DC] border border-[#E5E0CE] text-[#073317] text-xs font-extrabold">💾 Xem &amp; Lưu (không gửi)</button>' +
+                '</div>' +
+              '</div>' +
+            '</form>' +
+          '</div>'
+        );
+
+        document.querySelectorAll('[data-close-modal]').forEach(function (b) { b.addEventListener('click', closeModal); });
+
+        const tierSel = document.getElementById('ac-tier');
+        if (tierSel) {
+          tierSel.addEventListener('change', function () {
+            const nextT = parseInt(tierSel.value, 10) || 1;
+            const foundT = SKILL_ROADMAP_TIERS.find(function (t) { return t.tier === nextT; }) || SKILL_ROADMAP_TIERS[0];
+            const box = document.getElementById('ac-skill-list');
+            if (box) {
+              box.innerHTML = foundT.skills.map(function (sk) {
+                const isChk = checkedSkills.indexOf(sk.id) !== -1;
+                return '<label class="flex items-start gap-2 text-xs text-gray-700"><input type="checkbox" name="ac-skill" value="' + sk.id + '"' + (isChk ? ' checked' : '') + ' class="w-4 h-4 mt-0.5 accent-[#0B4A23] shrink-0" /><span>' + escapeHtml(sk.text) + '</span></label>';
+              }).join('');
+            }
+          });
+        }
+
+        const autoBtn = document.getElementById('btn-ac-autofill');
+        if (autoBtn) {
+          autoBtn.addEventListener('click', function () {
+            document.getElementById('ac-summary').value = rep.draftSummary;
+            document.getElementById('ac-focus').value = rep.draftFocus;
+            document.getElementById('ac-drills').value = rep.draftDrills;
+            showToast('Đã điền gợi ý mới nhất từ số liệu tuần!', 'info');
+          });
+        }
+
+        function saveCoachingDecision(mode) {
+          const tierVal = parseInt(document.getElementById('ac-tier').value, 10) || rep.tierObj.tier;
+          const skills = [];
+          document.querySelectorAll('input[name="ac-skill"]:checked').forEach(function (el) { skills.push(el.value); });
+          const s = (document.getElementById('ac-summary').value || '').trim();
+          const f = (document.getElementById('ac-focus').value || '').trim();
+          const dr = (document.getElementById('ac-drills').value || '').trim();
+          if (!s || !f) {
+            showToast('Vui lòng nhập đầy đủ đánh giá phong độ và định hướng tuần tới.', 'warning');
+            return false;
+          }
+          const sendToHome = (mode === 'home');
+          state.coachingNotes[uid] = {
+            tier: tierVal,
+            skillsChecked: skills,
+            summary: s,
+            focus: f,
+            drills: dr,
+            sentToMember: sendToHome,
+            deliveryMode: mode,
+            updatedAt: new Date().toISOString()
+          };
+          const memberLabel = u.profile.fullName || u.username;
+          const logText = mode === 'home'
+            ? 'Admin xác nhận & gửi báo cáo phân tích lên Trang chủ cho ' + memberLabel + '.'
+            : (mode === 'zalo'
+              ? 'Admin copy báo cáo phân tích gửi riêng Zalo cho ' + memberLabel + '.'
+              : 'Admin xem & lưu báo cáo phân tích nội bộ (không gửi) cho ' + memberLabel + '.');
+          addLog('Tư vấn huấn luyện', logText);
+          saveState();
+          return { s: s, f: f, dr: dr, memberLabel: memberLabel };
+        }
+
+        const sendHomeBtn = document.getElementById('btn-ac-send-home');
+        if (sendHomeBtn) {
+          sendHomeBtn.addEventListener('click', function () {
+            const res = saveCoachingDecision('home');
+            if (!res) return;
+            closeModal();
+            showToast('🚀 Đã xác nhận & gửi báo cáo lên Trang chủ của ' + res.memberLabel + '!', 'success');
+            render();
+          });
+        }
+
+        const saveOnlyBtn = document.getElementById('btn-ac-save-only');
+        if (saveOnlyBtn) {
+          saveOnlyBtn.addEventListener('click', function () {
+            const res = saveCoachingDecision('saved_only');
+            if (!res) return;
+            closeModal();
+            showToast('💾 Đã lưu báo cáo nội bộ (không hiển thị cho ' + res.memberLabel + ').', 'success');
+            render();
+          });
+        }
+
+        const copyBtn = document.getElementById('btn-ac-copy-zalo');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', function () {
+            const res = saveCoachingDecision('zalo');
+            if (!res) return;
+            const text =
+              '🏓 TƯ VẤN PHONG ĐỘ & TẬP LUYỆN G.D.C\n' +
+              'Gửi ' + res.memberLabel + ' (Điểm trình: ' + rep.stats.rating.toFixed(2) + ')\n\n' +
+              '1. 📊 PHÂN TÍCH:\n' + res.s + '\n\n' +
+              '2. 🧭 ĐÁNH GIÁ:\n' + res.f + '\n\n' +
+              (res.dr ? ('3. 🎯 ĐỀ XUẤT:\n' + res.dr + '\n\n') : '') +
+              'Chúc bạn tuần mới đánh thật bay cùng G.D.C — Touch is our power!';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(function () {
+                showToast('📋 Đã copy báo cáo gửi riêng Zalo & lưu lịch sử!', 'success');
+              }).catch(function () {
+                showToast('Đã lưu trạng thái Zalo (không thể tự copy, hãy copy thủ công).', 'warning');
+              });
+            } else {
+              showToast('📋 Đã lưu trạng thái gửi Zalo!', 'success');
+            }
+            closeModal();
+            render();
+          });
+        }
+
+        const form = document.getElementById('form-admin-coach');
+        if (form) {
+          form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (sendHomeBtn) sendHomeBtn.click();
+          });
+        }
+      }
+
+      function renderMemberCoachCard(user, statsMap) {
+        const note = state.coachingNotes && state.coachingNotes[user.id];
+        if (!note || !note.sentToMember) return '';
+        const st = (statsMap && statsMap[user.id]) || { rating: 3.0 };
+        const tierObj = SKILL_ROADMAP_TIERS.find(function (t) { return t.tier === Number(note.tier); }) || getTierByRating(st.rating);
+        const checked = Array.isArray(note.skillsChecked) ? note.skillsChecked : [];
+        const doneCount = tierObj.skills.filter(function (s) { return checked.indexOf(s.id) !== -1; }).length;
+        const pct = Math.round((doneCount / tierObj.skills.length) * 100);
+        const dateStr = note.updatedAt ? formatDateOnly(note.updatedAt) : '';
+
+        return (
+          '<button type="button" data-open-coach-greeting="1" class="mb-3 w-full p-3 rounded-2xl bg-gradient-to-r from-[#0D5A2A] via-[#0B4A23] to-[#073317] border border-[#FFD700]/60 shadow-sm flex items-center justify-between gap-2.5 text-left active:scale-[0.99] transition-transform">' +
+            '<div class="flex items-center gap-2.5 min-w-0 flex-1">' +
+              '<div class="w-9 h-9 rounded-xl bg-[#FFD700]/20 border border-[#FFD700]/50 flex items-center justify-center text-base shrink-0">✉️</div>' +
+              '<div class="min-w-0 flex-1">' +
+                '<div class="text-xs font-extrabold text-[#FFD700] truncate">Thiệp Tư vấn từ Admin G.D.C</div>' +
+                '<div class="text-[10.5px] text-[#F5F0DC]/85 truncate mt-0.5">' + escapeHtml(tierObj.label) + ' • ' + pct + '%' + (dateStr ? ' • ' + dateStr : '') + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<span class="px-2.5 py-1.5 rounded-xl bg-[#94C93D] text-[#073317] text-[10px] font-extrabold shrink-0 whitespace-nowrap">Mở Thiệp ↗</span>' +
+          '</button>'
+        );
+      }
+
       function renderAdminDashboard(statsMap) {
         const members = state.users.filter(function (u) { return u.role === 'member'; });
         const counts = getPendingCounts();
@@ -5888,15 +6458,25 @@
                   const rank = allMembers.indexOf(u) + 1;
                   const st = statsMap[u.id] || { rating: 3.0, totalPoints: 0, wins: 0, losses: 0 };
                   const rankCls = rank === 1 ? 'bg-amber-400 text-[#073317]' : (rank === 2 ? 'bg-gray-300 text-gray-800' : (rank === 3 ? 'bg-amber-700 text-white' : 'bg-[#F5F0DC] text-[#0B4A23]'));
+                  const cNote = (state.coachingNotes && state.coachingNotes[u.id]) || null;
+                  const cMode = cNote && cNote.deliveryMode ? cNote.deliveryMode : (cNote && cNote.sentToMember ? 'home' : '');
+                  const cBadge = cMode === 'home'
+                    ? '<span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[9px] font-bold shrink-0">✉️ Đã gửi BC</span>'
+                    : (cMode === 'zalo'
+                      ? '<span class="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[9px] font-bold shrink-0">📋 Zalo</span>'
+                      : (cMode === 'saved_only'
+                        ? '<span class="px-1.5 py-0.5 rounded-md bg-gray-100 text-gray-600 text-[9px] font-bold shrink-0">💾 Lưu BC</span>'
+                        : ''));
                   return (
                     '<button type="button" data-open-member="' + u.id + '" class="w-full text-left p-3.5 rounded-2xl bg-white border border-[#E5E0CE] shadow-sm flex items-center gap-3 active:scale-[0.99] transition-transform">' +
                       '<span class="w-6 h-6 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ' + rankCls + '">#' + rank + '</span>' +
                       renderAvatar(u, 'w-11 h-11 text-xs') +
                       '<div class="flex-1 min-w-0">' +
-                        '<div class="flex items-center gap-1.5">' +
+                        '<div class="flex items-center gap-1.5 flex-wrap">' +
                           '<span class="font-bold text-xs text-[#073317] truncate">' + escapeHtml(u.profile.fullName || u.username) + '</span>' +
                           getAccountStatusBadge(u.status) +
                           getFundRoleBadge(u) +
+                          cBadge +
                         '</div>' +
                         '<div class="text-[11px] text-gray-500 truncate mt-0.5">' + st.totalPoints + 'đ (+' + (st.dailyParticipationPoints || 0) + 'đ ngày) • ' + (st.dailyMatches || 0) + ' lượt ngày • ' + st.wins + 'T-' + st.losses + 'B</div>' +
                       '</div>' +
@@ -6426,6 +7006,16 @@
         if (!u) return;
         const p = u.profile;
         const st = statsMap[uid] || { rating: 3.0, totalPoints: 0, wins: 0, losses: 0, winRate: 0, badges: [] };
+        const coachRep = u.status === 'active' ? analyzeMemberForAdmin(uid, statsMap) : null;
+        const coachNote = (state.coachingNotes && state.coachingNotes[uid]) || null;
+        const coachMode = coachNote && coachNote.deliveryMode ? coachNote.deliveryMode : (coachNote && coachNote.sentToMember ? 'home' : '');
+        const coachStatusText = coachMode === 'home'
+          ? '✅ Đã gửi Thiệp lên Trang chủ' + (coachNote && coachNote.updatedAt ? ' (' + formatDateOnly(coachNote.updatedAt) + ')' : '')
+          : (coachMode === 'zalo'
+            ? '📋 Đã copy gửi riêng Zalo' + (coachNote && coachNote.updatedAt ? ' (' + formatDateOnly(coachNote.updatedAt) + ')' : '')
+            : (coachMode === 'saved_only'
+              ? '💾 Đã xem & lưu nội bộ (không gửi)'
+              : '⏳ Chưa gửi báo cáo tuần này'));
 
         openModal(
           '<div class="p-5 sm:p-6">' +
@@ -6459,6 +7049,23 @@
             '<div class="space-y-2">' +
               (u.status !== 'active' ? '<button type="button" id="md-approve-reg" class="btn-primary w-full text-xs py-2.5">Phê duyệt tài khoản</button>' : '') +
               (u.status === 'active' && u.profileStatus !== 'approved' ? '<button type="button" id="md-approve-prof" class="btn-primary w-full text-xs py-2.5">Phê duyệt hồ sơ cá nhân</button>' : '') +
+              (u.status === 'active' && coachRep
+                ? '<div class="p-3 rounded-2xl bg-[#F4FCE3]/80 border-2 border-[#0B4A23]/25 space-y-2">' +
+                    '<div class="flex items-center justify-between gap-2">' +
+                      '<span class="text-[11px] font-extrabold text-[#073317] flex items-center gap-1.5"><i data-lucide="compass" class="w-3.5 h-3.5 text-[#0B4A23]"></i> Báo cáo Phân tích &amp; Tư vấn riêng</span>' +
+                      coachRep.statusBadge +
+                    '</div>' +
+                    '<div class="text-[10.5px] text-gray-600 leading-snug">' +
+                      '<div>Trạng thái: <strong class="text-[#0B4A23]">' + coachStatusText + '</strong></div>' +
+                      '<div>7 ngày qua: <strong>' + coachRep.weekMatches + ' trận (' + coachRep.weekWins + 'T-' + coachRep.weekLosses + 'B)</strong>' +
+                        ((coachRep.errorAnalytics && coachRep.errorAnalytics.topErrors && coachRep.errorAnalytics.topErrors.length > 0)
+                          ? ' • Hay gặp: <strong class="text-rose-700">' + escapeHtml(coachRep.errorAnalytics.topErrors[0].label) + '</strong>'
+                          : '') +
+                      '</div>' +
+                    '</div>' +
+                    '<button type="button" id="md-open-coach" class="w-full py-2.5 rounded-xl bg-[#0B4A23] text-[#94C93D] text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm">📊 Xem &amp; Gửi Báo cáo Phân tích →</button>' +
+                  '</div>'
+                : '') +
               (u.status === 'active'
                 ? '<button type="button" id="md-toggle-fund-role" class="w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ' + (u.canManageFund ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-50 text-[#0B4A23] border border-[#0B4A23]/25') + '"><i data-lucide="wallet" class="w-3.5 h-3.5"></i> ' + (u.canManageFund ? 'Thu hồi quyền Quản lý quỹ (Thủ quỹ)' : 'Cấp quyền Quản lý quỹ (Thủ quỹ)') + '</button>'
                 : '') +
@@ -6478,6 +7085,8 @@
         const bAppProf = document.getElementById('md-approve-prof'); if (bAppProf) bAppProf.addEventListener('click', function () { approveProfile(uid); });
         const bRejProf = document.getElementById('md-reject-prof'); if (bRejProf) bRejProf.addEventListener('click', function () { openRejectModal(uid, 'profile'); });
         const bRejReg = document.getElementById('md-reject-reg'); if (bRejReg) bRejReg.addEventListener('click', function () { openRejectModal(uid, 'registration'); });
+        const bCoach = document.getElementById('md-open-coach');
+        if (bCoach) bCoach.addEventListener('click', function () { openAdminCoachingModal(uid, statsMap); });
         const bFundRole = document.getElementById('md-toggle-fund-role');
         if (bFundRole) {
           bFundRole.addEventListener('click', function () {
@@ -6624,6 +7233,12 @@
         // Club internal events (Admin management)
         const createEvBtn = document.getElementById('btn-open-create-event');
         if (createEvBtn) createEvBtn.addEventListener('click', function () { openEventEditorModal(null); });
+
+        document.querySelectorAll('[data-open-admin-coach]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            openAdminCoachingModal(btn.getAttribute('data-open-admin-coach'), statsMap);
+          });
+        });
 
         document.querySelectorAll('[data-edit-event]').forEach(function (btn) {
           btn.addEventListener('click', function () { openEventEditorModal(btn.getAttribute('data-edit-event')); });
@@ -7116,6 +7731,441 @@
         );
       }
 
+
+      const COMMON_ERROR_GROUPS = [
+        {
+          id: 'serve',
+          title: '1. Giao bóng (Serve)',
+          items: [
+            { id: 'serve_fault', label: 'Giao bóng hỏng / rúc lưới / ra ngoài' },
+            { id: 'serve_short', label: 'Giao bóng nông, thiếu độ sâu' }
+          ]
+        },
+        {
+          id: 'return',
+          title: '2. Trả giao bóng (Return)',
+          items: [
+            { id: 'return_short', label: 'Trả giao bóng nông bị đối thủ ép' },
+            { id: 'return_err', label: 'Trả giao bóng ra ngoài / rúc lưới' }
+          ]
+        },
+        {
+          id: 'third_shot',
+          title: '3. Cú đánh thứ 3 (Drop & Drive)',
+          items: [
+            { id: 'drop_popup', label: 'Third-shot drop bị cao (pop-up)' },
+            { id: 'drop_net', label: 'Third-shot drop không qua lưới' },
+            { id: 'drive_out', label: 'Drive mạnh thiếu kiểm soát / ra ngoài' }
+          ]
+        },
+        {
+          id: 'kitchen_dink',
+          title: '4. Khu vực Kitchen (Bếp) & Dink',
+          items: [
+            { id: 'dink_net', label: 'Đánh Dink rúc lưới / ra ngoài' },
+            { id: 'dink_high', label: 'Dink bị bổng dễ bị đối thủ đập' },
+            { id: 'kitchen_fault', label: 'Phạm lỗi giẫm vạch bếp (Kitchen)' }
+          ]
+        },
+        {
+          id: 'transition',
+          title: '5. Vùng chuyển tiếp (Transition)',
+          items: [
+            { id: 'no_mans_land', label: 'Đứng kẹt lỡ cỡ giữa sân' },
+            { id: 'no_split_step', label: 'Không dừng bước (split-step) khi lên lưới' }
+          ]
+        },
+        {
+          id: 'offense',
+          title: '6. Tấn công & Tăng tốc (Speed-up / Volley)',
+          items: [
+            { id: 'speedup_err', label: 'Vội speed-up bóng thấp / tự hỏng' },
+            { id: 'volley_err', label: 'Đánh volley trên lưới thiếu chính xác' },
+            { id: 'miss_putaway', label: 'Bỏ lỡ cơ hội dứt điểm bóng cao' }
+          ]
+        },
+        {
+          id: 'defense',
+          title: '7. Phòng thủ & Hóa giải (Block / Reset)',
+          items: [
+            { id: 'block_high', label: 'Đỡ bóng đập (block) bị bật cao' },
+            { id: 'reset_fail', label: 'Chưa thả mềm (reset) giảm tốc độ bóng' }
+          ]
+        },
+        {
+          id: 'lob_smash',
+          title: '8. Xử lý bóng bổng (Lob & Smash)',
+          items: [
+            { id: 'lob_miss', label: 'Bị đánh lốp (lob) qua đầu không kịp lùi' },
+            { id: 'smash_err', label: 'Đập bóng trên cao (smash) hỏng' }
+          ]
+        },
+        {
+          id: 'backhand',
+          title: '9. Cú trái tay (Backhand)',
+          items: [
+            { id: 'bh_weak', label: 'Đánh trái tay yếu / hay rúc lưới' },
+            { id: 'bh_avoid', label: 'Ngại trái tay, né người mất vị trí' }
+          ]
+        },
+        {
+          id: 'footwork',
+          title: '10. Di chuyển & Bộ chân (Footwork)',
+          items: [
+            { id: 'footwork_slow', label: 'Chậm chân, hay phải với bóng' },
+            { id: 'stance_high', label: 'Đứng quá cao, không hạ trọng tâm' }
+          ]
+        },
+        {
+          id: 'doubles',
+          title: '11. Phối hợp đánh đôi (Doubles)',
+          items: [
+            { id: 'partner_sync', label: 'Trùng vị trí / nhường bóng khe giữa' },
+            { id: 'move_unsync', label: 'Di chuyển ngang chưa đồng bộ đồng đội' }
+          ]
+        },
+        {
+          id: 'mental_stamina',
+          title: '12. Tâm lý & Thể lực thi đấu',
+          items: [
+            { id: 'clutch_rush', label: 'Nôn nóng ở điểm chốt (9–9, 10–10)' },
+            { id: 'fatigue_late', label: 'Đuối thể lực, mất tập trung cuối buổi' }
+          ]
+        }
+      ];
+
+      function getErrorLabelById(errId) {
+        for (let i = 0; i < COMMON_ERROR_GROUPS.length; i++) {
+          const items = COMMON_ERROR_GROUPS[i].items;
+          for (let j = 0; j < items.length; j++) {
+            if (items[j].id === errId) return items[j].label;
+          }
+        }
+        return errId;
+      }
+
+      function getYesterdayDateInfo() {
+        const d = new Date();
+        d.setDate(d.getDate() - 1);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return {
+          key: yyyy + '-' + mm + '-' + dd,
+          display: dd + '/' + mm + '/' + yyyy
+        };
+      }
+
+      function countMemberMatchesOnDate(userId, dateKey) {
+        if (!Array.isArray(state.matches)) return 0;
+        let cnt = 0;
+        state.matches.forEach(function (m) {
+          if (m.status === 'rejected') return;
+          const inMatch = (Array.isArray(m.teamA) && m.teamA.indexOf(userId) !== -1) ||
+                          (Array.isArray(m.teamB) && m.teamB.indexOf(userId) !== -1);
+          if (!inMatch) return;
+          const rawDate = m.approvedAt || m.createdAt || '';
+          if (!rawDate) return;
+          const dt = new Date(rawDate);
+          if (isNaN(dt.getTime())) return;
+          const k = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+          if (k === dateKey) cnt++;
+        });
+        return cnt;
+      }
+
+      function getMemberErrorAnalytics(userId) {
+        const logsMap = (state.errorLogs && state.errorLogs[userId] && typeof state.errorLogs[userId] === 'object') ? state.errorLogs[userId] : {};
+        const now = Date.now();
+        const ms7d = 7 * 86400000;
+        const ms30d = 30 * 86400000;
+        const counts30 = {};
+        let restDays7 = 0;
+        let restDays30 = 0;
+        let playedLogs30 = 0;
+        const recentEntries = [];
+
+        Object.keys(logsMap).sort().reverse().forEach(function (dateKey) {
+          const entry = logsMap[dateKey];
+          if (!entry) return;
+          const ts = new Date(dateKey + 'T12:00:00').getTime();
+          const age = isNaN(ts) ? 0 : (now - ts);
+          if (age <= ms30d) {
+            if (entry.status === 'rest') {
+              restDays30++;
+              if (age <= ms7d) restDays7++;
+            } else {
+              playedLogs30++;
+              (entry.errors || []).forEach(function (eid) {
+                counts30[eid] = (counts30[eid] || 0) + 1;
+              });
+            }
+          }
+          if (recentEntries.length < 7) {
+            recentEntries.push(Object.assign({ dateKey: dateKey }, entry));
+          }
+        });
+
+        const topErrors = Object.keys(counts30)
+          .map(function (eid) { return { id: eid, label: getErrorLabelById(eid), count: counts30[eid] }; })
+          .sort(function (a, b) { return b.count - a.count; });
+
+        return {
+          topErrors: topErrors,
+          restDays7: restDays7,
+          restDays30: restDays30,
+          playedLogs30: playedLogs30,
+          recentEntries: recentEntries
+        };
+      }
+
+      function closeDailyErrorSurvey() {
+        const root = document.getElementById('error-survey-root');
+        if (root) root.innerHTML = '';
+        if (!document.getElementById('bday-overlay') && !document.getElementById('fee-overlay')) {
+          const appEl = document.getElementById('app');
+          if (appEl) appEl.classList.remove('bday-blur-bg');
+        }
+      }
+
+
+      function closeMemberCoachGreetingCard(markSeen, userId, updatedAt) {
+        if (markSeen && userId && updatedAt) {
+          try { localStorage.setItem('gdc_coach_seen_' + userId, String(updatedAt)); } catch (e) {}
+        }
+        const root = document.getElementById('coach-card-root');
+        if (root) root.innerHTML = '';
+        if (!document.getElementById('bday-overlay') && !document.getElementById('fee-overlay') && !document.getElementById('err-survey-overlay')) {
+          const appEl = document.getElementById('app');
+          if (appEl) appEl.classList.remove('bday-blur-bg');
+        }
+        openDailyErrorSurvey(getCurrentUser(), false);
+      }
+
+      function openMemberCoachGreetingCard(user, forceOpen) {
+        if (!user || user.role !== 'member' || user.status !== 'active') return;
+        const note = state.coachingNotes && state.coachingNotes[user.id];
+        if (!note || !note.sentToMember) return;
+        if (!forceOpen && (document.getElementById('bday-overlay') || document.getElementById('fee-overlay') || document.getElementById('coach-greeting-overlay'))) return;
+
+        const seenKey = 'gdc_coach_seen_' + user.id;
+        const stamp = String(note.updatedAt || 'sent');
+        if (!forceOpen) {
+          try {
+            if (localStorage.getItem(seenKey) === stamp) return;
+          } catch (e) {}
+        }
+
+        const root = document.getElementById('coach-card-root');
+        if (!root) return;
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.classList.add('bday-blur-bg');
+
+        const displayName = (user.profile && (user.profile.nickname || user.profile.fullName)) || user.username;
+        const tierObj = SKILL_ROADMAP_TIERS.find(function (t) { return t.tier === Number(note.tier); }) || SKILL_ROADMAP_TIERS[0];
+        const checked = Array.isArray(note.skillsChecked) ? note.skillsChecked : [];
+        const doneCount = tierObj.skills.filter(function (s) { return checked.indexOf(s.id) !== -1; }).length;
+        const pct = Math.round((doneCount / tierObj.skills.length) * 100);
+
+        root.innerHTML =
+          '<div id="coach-greeting-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-3.5 bg-black/70 backdrop-blur-sm overflow-y-auto">' +
+            '<div class="relative w-full max-w-[400px] my-auto rounded-[28px] bg-gradient-to-b from-[#0D5A2A] via-[#073317] to-[#052410] border-2 border-[#FFD700]/70 p-5 text-[#F5F0DC] shadow-2xl">' +
+              '<div class="flex items-center justify-between gap-2 mb-3">' +
+                '<div class="flex items-center gap-2">' +
+                  '<img src="' + CLUB_LOGO_URL + '" alt="G.D.C" class="w-8 h-8 rounded-full bg-white p-0.5 shadow" />' +
+                  '<span class="px-2.5 py-0.5 rounded-full bg-[#FFD700]/20 border border-[#FFD700]/60 text-[#FFD700] text-[10px] font-extrabold uppercase tracking-wider">✉️ Thiệp Tư vấn từ Admin</span>' +
+                '</div>' +
+                '<span class="text-[10px] text-[#F5F0DC]/70 font-semibold">' + (note.updatedAt ? formatDateOnly(note.updatedAt) : '') + '</span>' +
+              '</div>' +
+
+              '<div class="text-center mb-3">' +
+                '<div class="text-base font-black text-white">Gửi ' + escapeHtml(displayName) + ' 🎾</div>' +
+                '<div class="text-[11px] text-[#94C93D] font-bold mt-0.5">' + escapeHtml(tierObj.label) + ' • Đạt ' + doneCount + '/' + tierObj.skills.length + ' kỹ năng (' + pct + '%)</div>' +
+                '<div class="h-1.5 rounded-full bg-white/15 overflow-hidden mt-2 max-w-[260px] mx-auto"><div class="h-full bg-gradient-to-r from-[#94C93D] to-[#FFD700] rounded-full" style="width:' + pct + '%"></div></div>' +
+              '</div>' +
+
+              '<div class="space-y-2.5 max-h-[50vh] overflow-y-auto pr-0.5 mb-3.5">' +
+                (note.summary
+                  ? '<div class="p-3 rounded-2xl bg-white/10 border border-emerald-300/35 border-l-4 border-l-[#94C93D]">' +
+                      '<div class="text-[10px] font-extrabold uppercase tracking-wider text-[#94C93D] mb-1">1. 📊 PHÂN TÍCH</div>' +
+                      '<div class="text-xs text-[#F5F0DC] leading-relaxed whitespace-pre-line">' + escapeHtml(note.summary) + '</div>' +
+                    '</div>'
+                  : '') +
+                (note.focus
+                  ? '<div class="p-3 rounded-2xl bg-amber-400/12 border border-amber-300/35 border-l-4 border-l-[#FFD700]">' +
+                      '<div class="text-[10px] font-extrabold uppercase tracking-wider text-[#FFD700] mb-1">2. 🧭 ĐÁNH GIÁ</div>' +
+                      '<div class="text-xs text-[#F5F0DC] leading-relaxed whitespace-pre-line">' + escapeHtml(note.focus) + '</div>' +
+                    '</div>'
+                  : '') +
+                (note.drills
+                  ? '<div class="p-3 rounded-2xl bg-sky-400/12 border border-sky-300/35 border-l-4 border-l-sky-300">' +
+                      '<div class="text-[10px] font-extrabold uppercase tracking-wider text-sky-300 mb-1">3. 🎯 ĐỀ XUẤT</div>' +
+                      '<div class="text-xs text-[#F5F0DC] leading-relaxed whitespace-pre-line">' + escapeHtml(note.drills) + '</div>' +
+                    '</div>'
+                  : '') +
+              '</div>' +
+
+              '<button type="button" id="btn-coach-card-ack" class="w-full py-3 rounded-2xl bg-gradient-to-r from-[#94C93D] via-[#B4E356] to-[#FFD700] text-[#073317] font-extrabold text-sm shadow-lg active:scale-[0.98] transition-transform">' +
+                '✅ Đã xem &amp; Vào Trang chủ' +
+              '</button>' +
+              '<div class="text-center text-[10px] text-[#F5F0DC]/70 mt-2">📌 Báo cáo này luôn được lưu tại Bảng tin Trang chủ để bạn xem lại</div>' +
+            '</div>' +
+          '</div>';
+
+        const ackBtn = document.getElementById('btn-coach-card-ack');
+        if (ackBtn) {
+          ackBtn.addEventListener('click', function () {
+            closeMemberCoachGreetingCard(true, user.id, stamp);
+          });
+        }
+      }
+
+      function openDailyErrorSurvey(user, forceOpen) {
+        if (!user || user.role !== 'member' || user.status !== 'active') return;
+        if (!forceOpen && (document.getElementById('bday-overlay') || document.getElementById('fee-overlay'))) return;
+
+        const yInfo = getYesterdayDateInfo();
+        if (!state.errorLogs || typeof state.errorLogs !== 'object') state.errorLogs = {};
+        const userLogs = state.errorLogs[user.id] || {};
+        if (!forceOpen && userLogs[yInfo.key]) return;
+
+        const skipKey = 'gdc_err_survey_skip_' + yInfo.key + '_' + user.id;
+        if (!forceOpen) {
+          try {
+            if (sessionStorage.getItem(skipKey) === '1') return;
+          } catch (e) {}
+        }
+
+        const root = document.getElementById('error-survey-root');
+        if (!root) return;
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.classList.add('bday-blur-bg');
+
+        const displayName = (user.profile && (user.profile.nickname || user.profile.fullName)) || user.username;
+        const matchCount = countMemberMatchesOnDate(user.id, yInfo.key);
+        const existing = userLogs[yInfo.key] || null;
+        const selectedSet = {};
+        if (existing && Array.isArray(existing.errors)) {
+          existing.errors.forEach(function (eid) { selectedSet[eid] = true; });
+        }
+
+        const subtitleHtml = matchCount > 0
+          ? 'Hôm qua (' + yInfo.display + ') bạn có <strong>' + matchCount + ' trận đấu</strong>. Chọn nhanh 1–3 lỗi hay gặp để CLB theo dõi lộ trình cải thiện nhé!'
+          : 'Hôm qua (' + yInfo.display + ') chưa ghi nhận trận chính thức. Nếu bạn có ra sân đánh tập hãy tích lỗi gặp phải, hoặc bấm <strong>Nghỉ thi đấu</strong> bên dưới nhé!';
+
+        const groupsHtml = COMMON_ERROR_GROUPS.map(function (grp) {
+          return (
+            '<div class="mb-2.5">' +
+              '<div class="text-[10px] font-extrabold uppercase tracking-wider text-[#94C93D] mb-1.5">' + escapeHtml(grp.title) + '</div>' +
+              '<div class="flex flex-wrap gap-1.5">' +
+                grp.items.map(function (it) {
+                  const active = !!selectedSet[it.id];
+                  return (
+                    '<button type="button" data-err-chip="' + it.id + '" class="err-chip-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all text-left ' +
+                      (active ? 'bg-[#94C93D] text-[#073317] border-[#94C93D] shadow-sm' : 'bg-white/10 text-[#F5F0DC] border-white/15 hover:bg-white/15') + '">' +
+                      escapeHtml(it.label) +
+                    '</button>'
+                  );
+                }).join('') +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        root.innerHTML =
+          '<div id="err-survey-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-3.5 bg-black/65 backdrop-blur-sm overflow-y-auto">' +
+            '<div class="relative w-full max-w-[400px] my-auto rounded-[26px] bg-gradient-to-b from-[#0D5A2A]/95 via-[#073317]/95 to-[#052410]/95 border border-[#94C93D]/60 p-5 text-[#F5F0DC] shadow-2xl">' +
+              '<div class="flex items-center justify-between gap-2 mb-2.5">' +
+                '<div class="flex items-center gap-2">' +
+                  '<img src="' + CLUB_LOGO_URL + '" alt="G.D.C" class="w-7 h-7 rounded-full bg-white p-0.5 shadow" />' +
+                  '<span class="px-2.5 py-0.5 rounded-full bg-[#94C93D]/20 border border-[#94C93D]/50 text-[#94C93D] text-[10px] font-extrabold uppercase tracking-wider">Check-in lỗi buổi ' + yInfo.display + '</span>' +
+                '</div>' +
+                '<button type="button" id="btn-err-skip-top" class="text-[11px] font-bold text-[#F5F0DC]/60 hover:text-white px-2 py-1">Để sau</button>' +
+              '</div>' +
+
+              '<div class="text-base font-black text-white leading-snug mb-1">Chào ' + escapeHtml(displayName) + ' 🎾</div>' +
+              '<p class="text-[11.5px] text-[#F5F0DC]/90 leading-relaxed mb-3">' + subtitleHtml + '</p>' +
+
+              '<button type="button" id="btn-err-rest" class="w-full mb-3 py-2.5 px-3 rounded-2xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/50 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-2 transition-all active:scale-[0.98]">' +
+                '<span>🏖️</span><span>Hôm qua tôi nghỉ thi đấu (Vào Trang chủ ngay)</span>' +
+              '</button>' +
+
+              '<div class="bg-black/25 rounded-2xl p-3 border border-white/10 max-h-[38vh] overflow-y-auto mb-3">' +
+                groupsHtml +
+              '</div>' +
+
+              '<input type="text" id="err-survey-note" value="' + escapeHtml(existing && existing.note ? existing.note : '') + '" placeholder="Ghi chú nhanh (không bắt buộc, VD: trái tay hay rúc lưới)..." class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-white/50 focus:outline-none focus:border-[#94C93D] mb-3" />' +
+
+              '<button type="button" id="btn-err-submit" class="w-full py-3 rounded-2xl bg-gradient-to-r from-[#94C93D] via-[#B4E356] to-[#FFD700] text-[#073317] font-extrabold text-sm shadow-lg active:scale-[0.98] transition-transform">' +
+                '✅ Lưu khảo sát &amp; Vào Trang chủ' +
+              '</button>' +
+            '</div>' +
+          '</div>';
+
+        const chips = root.querySelectorAll('[data-err-chip]');
+        chips.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const eid = btn.getAttribute('data-err-chip');
+            if (selectedSet[eid]) {
+              delete selectedSet[eid];
+              btn.className = 'err-chip-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all text-left bg-white/10 text-[#F5F0DC] border-white/15 hover:bg-white/15';
+            } else {
+              selectedSet[eid] = true;
+              btn.className = 'err-chip-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all text-left bg-[#94C93D] text-[#073317] border-[#94C93D] shadow-sm';
+            }
+          });
+        });
+
+        const btnRest = document.getElementById('btn-err-rest');
+        if (btnRest) {
+          btnRest.addEventListener('click', function () {
+            if (!state.errorLogs[user.id]) state.errorLogs[user.id] = {};
+            state.errorLogs[user.id][yInfo.key] = {
+              status: 'rest',
+              errors: [],
+              note: '',
+              matchCount: matchCount,
+              updatedAt: new Date().toISOString()
+            };
+            saveState();
+            closeDailyErrorSurvey();
+            showToast('Đã ghi nhận nghỉ thi đấu ngày ' + yInfo.display + '. Chúc bạn ngày mới vui vẻ!', 'success');
+          });
+        }
+
+        const btnSubmit = document.getElementById('btn-err-submit');
+        if (btnSubmit) {
+          btnSubmit.addEventListener('click', function () {
+            const picked = Object.keys(selectedSet);
+            const noteEl = document.getElementById('err-survey-note');
+            const noteVal = noteEl ? noteEl.value.trim() : '';
+            if (picked.length === 0 && !noteVal) {
+              showToast('Hãy chọn ít nhất 1 lỗi thường gặp, hoặc bấm "Hôm qua tôi nghỉ thi đấu".', 'info');
+              return;
+            }
+            if (!state.errorLogs[user.id]) state.errorLogs[user.id] = {};
+            state.errorLogs[user.id][yInfo.key] = {
+              status: 'played',
+              errors: picked,
+              note: noteVal,
+              matchCount: matchCount,
+              updatedAt: new Date().toISOString()
+            };
+            saveState();
+            closeDailyErrorSurvey();
+            showToast('Đã lưu ' + picked.length + ' lỗi thường gặp ngày ' + yInfo.display + ' để Admin hỗ trợ lộ trình!', 'success');
+          });
+        }
+
+        const btnSkip = document.getElementById('btn-err-skip-top');
+        if (btnSkip) {
+          btnSkip.addEventListener('click', function () {
+            try { sessionStorage.setItem(skipKey, '1'); } catch (e) {}
+            closeDailyErrorSurvey();
+          });
+        }
+      }
+
       function closeMonthlyFeeReminder(goToFund) {
         const root = document.getElementById('fee-reminder-root');
         if (root) root.innerHTML = '';
@@ -7126,6 +8176,9 @@
         if (goToFund) {
           ui.memberTab = 'fund';
           render();
+        } else {
+          openMemberCoachGreetingCard(getCurrentUser(), false);
+          openDailyErrorSurvey(getCurrentUser(), false);
         }
       }
 
@@ -7443,6 +8496,8 @@
         if (!onHome) return;
         openBirthdayCelebration(user, false);
         openMonthlyFeeReminder(user, false);
+        openMemberCoachGreetingCard(user, false);
+        openDailyErrorSurvey(user, false);
         maybeTriggerTodayEventSound(user);
         if (!eventAlertLiveCheckTimer) {
           eventAlertLiveCheckTimer = setInterval(function () {
@@ -7455,6 +8510,14 @@
           }, 30000);
         }
       }
+
+      document.addEventListener('click', function (e) {
+        const btn = e.target && e.target.closest ? e.target.closest('[data-open-coach-greeting]') : null;
+        if (btn) {
+          const cu = getCurrentUser();
+          if (cu) openMemberCoachGreetingCard(cu, true);
+        }
+      });
 
       function render() {
         const user = getCurrentUser();
